@@ -21,6 +21,8 @@ public static class Problems
         ["ix_buildings_reseller_id_site_id_name"] = ("name", "Bu isimde bir bina zaten var."),
         ["ix_flats_building_id_sort_key"] = ("number", "Bu binada aynı numaralı bir daire var."),
         ["ix_meters_building_id_number"] = ("number", "Bu numara binadaki başka bir sayaçta kayıtlı."),
+        ["ix_modems_imei"] = ("imei", "Bu IMEI başka bir hesapta kayıtlı. Numarayı kontrol edin, doğruysa sağlayıcınızla görüşün."),
+        ["ix_reading_jobs_open_meter"] = ("", "Bu sayaç zaten okuma sırasında."),
         ["ix_resellers_name"] = ("name", "Bu isimde bir bayi zaten var."),
     };
 
@@ -38,6 +40,9 @@ public static class Problems
                 case DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg }:
                     var (field, message) = Unique.GetValueOrDefault(pg.ConstraintName ?? "", ("", "Bu kayıt zaten var."));
                     await WriteAsync(ctx, 409, "duplicate", message, field == "" ? null : new Dictionary<string, string> { [field] = message });
+                    break;
+                case DbUpdateConcurrencyException:
+                    await WriteAsync(ctx, 409, "changed", "Kayıt az önce değişti. Lütfen tekrar deneyin.");
                     break;
                 case BadHttpRequestException b:
                     await WriteAsync(ctx, b.StatusCode, "bad_request", "Gönderilen bilgiler okunamadı.");

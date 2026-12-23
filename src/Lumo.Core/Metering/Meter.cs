@@ -59,6 +59,7 @@ public class Meter : Entity, IResellerOwned, ISoftDelete
     public decimal? ExemptAmount { get; set; }
 
     public DateTime? DeletedAt { get; set; }
+    public uint Version { get; set; }
 
     public double? Usage => FirstIndex is { } f && LastIndex is { } l && l - f + CarriedUsage >= 0 ? l - f + CarriedUsage : null;
 

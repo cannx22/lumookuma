@@ -138,6 +138,23 @@ export type Building = {
   meterCount: number
 }
 
+export type Modem = {
+  id: string
+  imei: string
+  name: string | null
+  state: 'waiting' | 'online' | 'offline'
+  buildingId: string | null
+  buildingName: string | null
+  siteName: string | null
+  resellerName: string | null
+  lastDataAt: string | null
+  connectedAt: string | null
+  version: string | null
+  reportsFault: boolean
+}
+export type UnknownModem = { imei: string; address: string | null; firstSeenAt: string; lastSeenAt: string; count: number }
+export type ReadingProgress = { batchId: string; startedAt: string; total: number; done: number; failed: number; cancelled: number; open: number; currentMeter: string | null; modemOnline: boolean }
+
 export type MeterType = 'calorimeter' | 'hotWater' | 'coldWater' | 'electric' | 'heatShare'
 export type Sharing = 'none' | 'buildingAverage' | 'buildingHighest' | 'buildingLowest'
 export type Meter = {

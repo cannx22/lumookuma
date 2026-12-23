@@ -1,0 +1,78 @@
+import { spawn } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+import { adminEmail, api, choose, login, menu, newReseller, overflow, password, shots, watchErrors } from './yardimci'
+
+/** Kontrol haneli deneme IMEI'si. */
+function makeImei() {
+  const body = `35${String(Date.now()).slice(-9)}${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`
+  const sum = [...body].reduce((s, c, i) => { const d = Number(c) * (i % 2 ? 2 : 1); return s + (d > 9 ? d - 9 : d) }, 0)
+  return body + ((10 - (sum % 10)) % 10)
+}
+
+test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', async ({ page, isMobile, browser }, info) => {
+  test.setTimeout(90_000)
+  const errors = watchErrors(page)
+  const shot = (name: string) => page.screenshot({ path: `${shots}/${info.project.name}-${name}.png`, fullPage: true, animations: 'disabled' })
+  await newReseller(page, `m${info.project.name}${Date.now()}`)
+  const make = async (name: string) => (await api(page, 'POST', 'buildings', { name, cityId: 34, lowerCalorificValue: 8250, waterTemperature: 50, invoiceDay: 1, floors: 1, flatsPerFloor: 3, flatArea: 90 })).id as string
+  const a = await make('Lale Apartmanı')
+  await make('Gül Apartmanı')
+  const flats = await api(page, 'GET', `buildings/${a}/flats`)
+  for (const [i, number] of ['21000001', '21000002', '21000003'].entries()) await api(page, 'POST', `flats/${flats[i].id}/meters`, { number, type: 'calorimeter', method: 'modem' })
+
+  const imei = makeImei()
+  await page.goto(`/binalar/${a}?sekme=modemler`)
+  await expect(page.getByText(/Bu binada modem yok/)).toBeVisible()
+  await page.getByRole('button', { name: 'Modem ekle' }).click()
+  await page.getByLabel('IMEI').fill('123456789012345')
+  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText(/Geçerli bir IMEI girin/)).toBeVisible()
+  await page.getByLabel('IMEI').fill(imei)
+  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText('Bağlanması bekleniyor').filter({ visible: true })).toBeVisible()
+  await expect(page.getByText('Okunuyor: 0 / 3')).toBeVisible()
+  await shot('20-modem-bekliyor')
+
+  // Üçüncü sayaç yanıt vermez.
+  const modem = spawn('dotnet', [process.env.SIMULATOR!, '127.0.0.1', process.env.MODEM_PORT!, imei, '21000001:kalorimetre:1520.5', '21000002:kalorimetre:88'], { stdio: 'ignore' })
+  try {
+    await expect(page.getByText('Çevrimiçi').filter({ visible: true })).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('tab', { name: 'Daireler' }).click()
+    await expect(page.getByRole('listitem', { name: 'Daire 1' }).getByText('1.520,5').first()).toBeVisible({ timeout: 20_000 })
+    await shot('21-okunuyor')
+    await expect(page.getByText('Son okuma: 2 / 3 sayaç okundu')).toBeVisible({ timeout: 40_000 })
+    await expect(page.getByText('Sayaç yanıt vermedi.')).toBeVisible()
+    await shot('22-okundu')
+    await page.getByRole('button', { name: '21000001 sayacı için işlemler' }).click()
+    await page.getByRole('menuitem', { name: 'Şimdi oku' }).click()
+    await expect(page.getByText('Son okuma: 1 / 1 sayaç okundu')).toBeVisible({ timeout: 20_000 })
+
+    // Taşıma
+    await menu(page, 'Modemler', isMobile)
+    await page.getByRole('button', { name: `${imei} için işlemler` }).filter({ visible: true }).click()
+    await page.getByRole('menuitem', { name: 'Düzenle veya taşı' }).click()
+    await choose(page, 'Bina', 'Gül Apartmanı')
+    await expect(page.getByText(/artık bu modemden okunmaz/)).toBeVisible()
+    await shot('23-modem-tasi')
+    await page.getByRole('button', { name: 'Kaydet' }).click()
+    await expect(page.getByRole('link', { name: 'Gül Apartmanı' }).filter({ visible: true })).toBeVisible()
+    await expect(page.getByText('Çevrimiçi').filter({ visible: true })).toBeVisible()
+    await shot('24-modemler')
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+
+    // Silinen modem kayıtsız sayılır, yönetici görür.
+    await page.getByRole('button', { name: `${imei} için işlemler` }).filter({ visible: true }).click()
+    await page.getByRole('menuitem', { name: 'Sil' }).click()
+    await page.getByRole('button', { name: 'Modemi sil' }).click()
+    await expect(page.getByText(/Henüz modem yok/)).toBeVisible()
+    const ctx = await browser.newContext({ ...info.project.use })
+    const admin = await ctx.newPage()
+    await login(admin, adminEmail, password)
+    await menu(admin, 'Modemler', isMobile)
+    await expect(admin.getByText(imei).filter({ visible: true })).toBeVisible({ timeout: 30_000 })
+    await admin.screenshot({ path: `${shots}/${info.project.name}-25-kayitsiz.png`, fullPage: true, animations: 'disabled' })
+  } finally {
+    modem.kill()
+  }
+  expect(errors).toEqual([])
+})

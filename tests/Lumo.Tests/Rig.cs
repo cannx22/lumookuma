@@ -19,13 +19,14 @@ public sealed class Rig : WebApplicationFactory<Program>, IAsyncLifetime
     public const string AdminEmail = "yonetici@test.local", AdminPassword = "Baslangic1", Password = "Yeni-Sifre1";
     private static readonly string DbServer = Environment.GetEnvironmentVariable("LUMO_TEST_DB") ?? "Host=127.0.0.1;Port=54329;Username=lumo";
     private readonly string _name = $"lumo_test_{Guid.NewGuid():N}";
+    public string ConnectionString => $"{DbServer};Database={_name};Maximum Pool Size=20";
     public FakeEmail Email { get; } = new();
     public TestClock Clock { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder b)
     {
         b.UseEnvironment("Testing");
-        b.UseSetting("DATABASE_URL", $"{DbServer};Database={_name};Maximum Pool Size=20");
+        b.UseSetting("DATABASE_URL", ConnectionString);
         b.UseSetting("PUBLIC_URL", "https://test.local");
         b.UseSetting("APP_SECRET", new string('t', 40));
         b.UseSetting("ADMIN_EMAIL", AdminEmail);

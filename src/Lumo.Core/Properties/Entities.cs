@@ -40,6 +40,7 @@ public class Building : Entity, IResellerOwned, ISoftDelete, ISearchable
     public int InvoiceDay { get; set; } = 1;
     /// <summary>Kaç günde bir otomatik okunur. Boşsa otomatik okuma yoktur.</summary>
     public int? ReadingEveryDays { get; set; }
+    public DateOnly? LastAutoReadOn { get; set; }
     /// <summary>Bazı hatlarda sayaç seçimi sıfırlama komutu 0xFE yerine 0xFD adresine gönderilmelidir.</summary>
     public bool ResetViaNetworkLayer { get; set; }
 

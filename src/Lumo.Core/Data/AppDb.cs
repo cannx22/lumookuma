@@ -28,6 +28,11 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
     public DbSet<Meter> Meters => Set<Meter>();
     public DbSet<Reading> Readings => Set<Reading>();
     public DbSet<MeterReplacement> MeterReplacements => Set<MeterReplacement>();
+    public DbSet<Modem> Modems => Set<Modem>();
+    public DbSet<UnknownModem> UnknownModems => Set<UnknownModem>();
+    public DbSet<ReadingBatch> ReadingBatches => Set<ReadingBatch>();
+    public DbSet<ReadingJob> ReadingJobs => Set<ReadingJob>();
+    public DbSet<DeviceEvent> DeviceEvents => Set<DeviceEvent>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -105,6 +110,9 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
         b.Entity<Meter>(e =>
         {
             e.Ignore(x => x.Usage);
+            // Aynı anda gelen iki değişiklikten (kullanıcı ve modem okuması) ikincisi eskisinin üstüne sessizce yazamaz.
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasOne<Modem>().WithMany().HasForeignKey(x => x.ReachedByModemId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.BuildingId, x.Number }).IsUnique().HasFilter("deleted_at is null");
             e.HasOne(x => x.Flat).WithMany(x => x.Meters).HasForeignKey(x => x.FlatId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Building>().WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
@@ -115,6 +123,28 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
             e.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<MeterReplacement>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
+
+        b.Entity<Modem>(e =>
+        {
+            e.HasIndex(x => x.Imei).IsUnique().HasFilter("deleted_at is null");
+            e.HasOne(x => x.Building).WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<UnknownModem>().HasKey(x => x.Imei);
+        b.Entity<ReadingBatch>(e =>
+        {
+            e.HasIndex(x => new { x.BuildingId, x.CreatedAt });
+            e.HasOne<Building>().WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<ReadingJob>(e =>
+        {
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasIndex(x => x.MeterId).IsUnique().HasFilter("status in (0, 1)").HasDatabaseName("ix_reading_jobs_open_meter");
+            e.HasIndex(x => new { x.BuildingId, x.Status });
+            e.HasOne<ReadingBatch>().WithMany().HasForeignKey(x => x.BatchId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Modem>().WithMany().HasForeignKey(x => x.ModemId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<DeviceEvent>().HasIndex(x => new { x.ResellerId, x.CreatedAt });
 
         foreach (var type in b.Model.GetEntityTypes().Where(t => typeof(IResellerOwned).IsAssignableFrom(t.ClrType)).ToList())
             typeof(AppDb).GetMethod(nameof(ApplyOwnedFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!

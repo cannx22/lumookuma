@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { Gauge, History, MoreHorizontal, Pencil, PencilLine, Plus, Repeat2, Split, Trash2 } from 'lucide-react'
+import { Gauge, History, Pencil, PencilLine, Plus, RadioTower, Repeat2, Split, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ConfirmDialog, PageHeader, SearchBox, States } from '@/components/app/common'
-import { SelectField, SubmitButton, TextField } from '@/components/app/form'
+import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
+import { SelectField, TextField } from '@/components/app/form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, flatTypes, meterTypes, options, readingSources, rooms, sharings, type Building, type Flat, type Meter, type MeterType, type Reading, type Sharing } from '@/lib/api'
 import { formatDate, formatNumber, inputNumber, sendNumber, useCan, useSubmit } from '@/lib/hooks'
+import { BuildingModems, ReadingBar } from './modems'
 import { BackLink } from './properties'
 
 type Modal =
@@ -27,6 +28,7 @@ export function BuildingPage() {
   const can = useCan()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
+  const [query, setQuery] = useSearchParams()
   const { busy, run } = useSubmit(['properties', 'site', 'package'])
   const { data: b, error } = useQuery({ queryKey: ['building', id], queryFn: () => api<Building>('GET', `buildings/${id}`) })
   return (
@@ -38,7 +40,15 @@ export function BuildingPage() {
             {can('buildings.delete') && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Sil</Button>}
             {can('buildings.update') && <Button asChild variant="outline"><Link to={`/binalar/${id}/duzenle`}><Pencil />Düzenle</Link></Button>}
           </PageHeader>
-          <Flats buildingId={b.id} />
+          <ReadingBar buildingId={b.id} />
+          <Tabs value={query.get('sekme') ?? 'daireler'} onValueChange={(sekme) => setQuery(sekme === 'daireler' ? {} : { sekme }, { replace: true })} className="gap-5">
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              <TabsTrigger value="daireler">Daireler</TabsTrigger>
+              {can('modems.view') && <TabsTrigger value="modemler">Modemler</TabsTrigger>}
+            </TabsList>
+            <TabsContent value="daireler" className="grid gap-5"><Flats buildingId={b.id} /></TabsContent>
+            <TabsContent value="modemler" className="grid gap-5"><BuildingModems building={b} /></TabsContent>
+          </Tabs>
           <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} busy={busy} title="Bina silinsin mi?" confirm="Binayı sil"
             description={<><strong>{b.name}</strong>, {b.flatCount} dairesi ve {b.meterCount} sayacıyla listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
             onConfirm={() => run(() => api('DELETE', `buildings/${id}`), () => navigate(b.siteId ? `/siteler/${b.siteId}` : '/binalar'), 'Bina silindi.')} />
@@ -50,6 +60,7 @@ export function BuildingPage() {
 
 export function MeterState({ meter: m }: { meter: Meter }) {
   if (m.isDefective) return <Badge variant="outline" className="border-red-200 bg-red-50 whitespace-normal text-red-800">{m.problem ?? 'Okunamadı'}</Badge>
+  if (m.problem) return <Badge variant="outline" className="border-amber-300 bg-amber-50 whitespace-normal text-amber-900">{m.problem}</Badge>
   if (m.lastIndex === null) return <Badge variant="outline" className="text-muted-foreground">Hiç okunmadı</Badge>
   return <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">Okundu</Badge>
 }
@@ -60,12 +71,13 @@ function Flats({ buildingId }: { buildingId: string }) {
   const [only, setOnly] = useState('')
   const [modal, setModal] = useState<Modal | null>(null)
   const { busy, run } = useSubmit(refresh)
+  const read = useSubmit(['reading'])
   const { data, error } = useQuery({ queryKey: ['flats', buildingId], queryFn: () => api<Flat[]>('GET', `buildings/${buildingId}/flats`) })
   const close = () => setModal(null)
   const rows = useMemo(() => {
     const t = search.trim().toLocaleLowerCase('tr')
     return data
-      ?.map((f) => ({ ...f, meters: f.meters.filter((m) => !only || (only === 'problem' ? m.isDefective || m.lastIndex === null : m.type === only)) }))
+      ?.map((f) => ({ ...f, meters: f.meters.filter((m) => !only || (only === 'problem' ? m.isDefective || !!m.problem || m.lastIndex === null : m.type === only)) }))
       .filter((f) => (!only || f.meters.length > 0) && (!t || [f.number, f.occupantName, f.phone, String(f.subscriberNo), ...f.meters.map((m) => m.number)].some((x) => x?.toLocaleLowerCase('tr').includes(t))))
   }, [data, search, only])
   return (
@@ -105,6 +117,7 @@ function Flats({ buildingId }: { buildingId: string }) {
                   <div className="max-md:order-last max-md:col-span-2"><MeterState meter={m} /></div>
                   <Menu label={`${m.number} sayacı için işlemler`}>
                     <DropdownMenuItem onSelect={() => setModal({ kind: 'history', flat: f, meter: m })}><History />Okuma geçmişi</DropdownMenuItem>
+                    {can('readings.start') && m.method === 'modem' && <DropdownMenuItem onSelect={() => read.run(() => api('POST', `buildings/${buildingId}/reading`, { meterId: m.id }), undefined, 'Sayaç okuma sırasına alındı.')}><RadioTower />Şimdi oku</DropdownMenuItem>}
                     {can('meters.set-index') && <DropdownMenuItem onSelect={() => setModal({ kind: 'index', flat: f, meter: m })}><Gauge />Endeks gir</DropdownMenuItem>}
                     {can('meters.update') && <>
                       {m.type === 'calorimeter' && <DropdownMenuItem onSelect={() => setModal({ kind: 'sharing', flat: f, meter: m })}><Split />Paylaşım tipi</DropdownMenuItem>}
@@ -138,41 +151,6 @@ function Flats({ buildingId }: { buildingId: string }) {
 }
 
 const Cell = ({ label, children }: { label: string; children: ReactNode }) => <div className="tabular-nums"><div className="text-xs text-muted-foreground">{label}</div><div>{children}</div></div>
-
-export function Menu({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={label}><MoreHorizontal /></Button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">{children}</DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-export function FormDialog({ title, description, busy, submit = 'Kaydet', onClose, onSubmit, children }: { title: string; description?: string; busy: boolean; submit?: string; onClose: () => void; onSubmit: () => void; children: ReactNode }) {
-  return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription className={description ? undefined : 'sr-only'}>{description ?? title}</DialogDescription></DialogHeader>
-        <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
-          {children}
-          <DialogFooter className="sm:col-span-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>
-            <SubmitButton busy={busy}>{submit}</SubmitButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <Label className="justify-between gap-4 rounded-lg border p-3 sm:col-span-2">
-      <span className="grid gap-1">{label}{hint && <span className="text-sm font-normal text-muted-foreground">{hint}</span>}</span>
-      <Switch checked={checked} onCheckedChange={onChange} />
-    </Label>
-  )
-}
 
 function FlatDialog({ buildingId, flat, area, onClose }: { buildingId: string; flat: Flat | null; area?: number; onClose: () => void }) {
   const { busy, errors, run } = useSubmit(refresh)

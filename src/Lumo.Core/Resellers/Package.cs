@@ -37,7 +37,8 @@ public static class Subscription
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 
     /// <summary>Gün hesabı Türkiye saatine göredir; sunucunun saat dilimine bağlı değildir.</summary>
-    public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, Istanbul));
+    public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(Now(clock));
+    public static DateTime Now(TimeProvider clock) => TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, Istanbul);
 
     public static SubscriptionState State(DateOnly? startsOn, DateOnly? endsOn, DateOnly today) =>
         startsOn > today ? SubscriptionState.NotStarted

@@ -11,6 +11,8 @@ namespace Lumo.Core.Properties;
 public sealed record BuildingListItem(Guid Id, string Name, int FlatCount, int MeterCount, int ProblemCount);
 /// <summary>"Binalar" listesinin satırı: ya tek bina ya da blokları içinde bir site.</summary>
 public sealed record PropertyListItem(Guid Id, bool IsSite, string Name, int CityId, int? DistrictId, int FlatCount, int MeterCount, int ProblemCount, IReadOnlyList<BuildingListItem> Blocks);
+/// <summary>Seçim listeleri için: "Işık Sitesi, A Blok" veya "Çınar Apartmanı".</summary>
+public sealed record BuildingOption(Guid Id, string Name, Guid? SiteId, string? SiteName);
 public sealed record SiteDto(Guid Id, string Name, int CityId, int? DistrictId, string? Address, IReadOnlyList<BuildingListItem> Blocks);
 public sealed record SaveSite(string? Name, int CityId, int? DistrictId, string? Address);
 public sealed record BuildingDto(Guid Id, Guid? SiteId, string? SiteName, string Name, int CityId, int? DistrictId, string? Address, int LowerCalorificValue, int WaterTemperature,
@@ -43,6 +45,9 @@ public sealed class PropertyService(AppDb db, CurrentUser current, PackageServic
             return new PropertyListItem(x.Id, x.IsSite, x.Name, x.CityId, x.DistrictId, own.Sum(b => b.FlatCount), own.Sum(b => b.MeterCount), own.Sum(b => b.ProblemCount), x.IsSite ? own : []);
         }).ToList(), total);
     }
+
+    public async Task<IReadOnlyList<BuildingOption>> OptionsAsync(CancellationToken ct) =>
+        await db.Buildings.OrderBy(x => x.Site!.Name ?? x.Name).ThenBy(x => x.Name).Select(x => new BuildingOption(x.Id, x.Name, x.SiteId, x.Site!.Name)).ToListAsync(ct);
 
     private async Task<List<(Guid? SiteId, BuildingListItem Item)>> ItemsAsync(IQueryable<Building> query, CancellationToken ct) =>
         (await query.OrderBy(x => x.Name).Select(x => new

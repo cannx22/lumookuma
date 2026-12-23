@@ -23,7 +23,7 @@ public sealed record SaveIndex(double? FirstIndex, double? Index);
 public sealed record SaveSharing(SharingType Sharing, int? ManipulationRate, bool IsPersistent);
 public sealed record ReadingDto(DateTime At, string MeterNumber, double Index, ReadingSource Source, double? FlowTemp, double? ReturnTemp, double? VolumeFlow);
 
-public sealed class FlatService(AppDb db, CurrentUser current, PackageService packages, RecordCloser closer, TimeProvider clock)
+public sealed class FlatService(AppDb db, CurrentUser current, PackageService packages, RecordCloser closer, ReadingQueue queue, TimeProvider clock)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -87,6 +87,7 @@ public sealed class FlatService(AppDb db, CurrentUser current, PackageService pa
     /// <summary>Numara değişirse aynı kayıt yeni numarayla okunmaya devam eder; eski numara yalnızca okuma geçmişinde kalır.</summary>
     public async Task UpdateMeterAsync(Guid id, SaveMeter input, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var m = await FindMeterAsync(id, ct);
         var old = m.Number;
         await ApplyAsync(m, input, ct);
@@ -95,7 +96,9 @@ public sealed class FlatService(AppDb db, CurrentUser current, PackageService pa
             m.ForgetDevice();
             db.Audit("meter.number", id, $"{old} -> {m.Number}");
         }
+        if (m.Method == ReadingMethod.Manual) await queue.CancelMetersAsync([id], ct);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task DeleteMeterAsync(Guid id, CancellationToken ct)

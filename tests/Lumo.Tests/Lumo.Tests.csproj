@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lumo.Api\Lumo.Api.csproj" />
+    <ProjectReference Include="..\..\src\Lumo.Gateway\Lumo.Gateway.csproj" />
+    <ProjectReference Include="..\..\tools\ModemSimulatoru\ModemSimulatoru.csproj" />
     <ProjectReference Include="..\..\src\Lumo.Billing\Lumo.Billing.csproj" />
   </ItemGroup>
 

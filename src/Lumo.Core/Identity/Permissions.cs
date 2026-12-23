@@ -15,6 +15,7 @@ public static class Permissions
     public const string BuildingsView = "buildings.view", BuildingsCreate = "buildings.create", BuildingsUpdate = "buildings.update", BuildingsDelete = "buildings.delete";
     public const string FlatsCreate = "flats.create", FlatsUpdate = "flats.update", FlatsDelete = "flats.delete";
     public const string MetersCreate = "meters.create", MetersUpdate = "meters.update", MetersDelete = "meters.delete", MetersSetIndex = "meters.set-index";
+    public const string ModemsView = "modems.view", ModemsManage = "modems.manage", ModemsUnknown = "modems.unknown", ReadingsStart = "readings.start";
 
     public static readonly IReadOnlyList<PermissionInfo> All =
     [
@@ -34,6 +35,10 @@ public static class Permissions
         new(MetersUpdate, "Sayaçlar", "Sayaç düzenleme, değiştirme ve paylaşım tipi"),
         new(MetersSetIndex, "Sayaçlar", "Elle endeks girme"),
         new(MetersDelete, "Sayaçlar", "Sayaç silme"),
+        new(ModemsView, "Modemler", "Modemleri ve durumlarını görme"),
+        new(ModemsManage, "Modemler", "Modem ekleme, düzenleme, taşıma ve silme"),
+        new(ReadingsStart, "Modemler", "Okuma başlatma ve durdurma"),
+        new(ModemsUnknown, "Modemler", "Kayıtsız modem denemelerini görme", true),
         new(ProfileView, "Bayi bilgileri", "Kendi bayi bilgilerini görme"),
         new(ProfileUpdate, "Bayi bilgileri", "Kendi bayi bilgilerini düzenleme"),
         new(UsersView, "Kullanıcılar", "Kullanıcıları görme"),
@@ -49,6 +54,6 @@ public static class Permissions
 
     public static readonly IReadOnlySet<string> ForReseller = All.Where(x => !x.AdminOnly).Select(x => x.Name).ToHashSet();
     /// <summary>Bayi hesabına geçmemiş sistem yöneticisi. Bayinin işini ancak o bayinin hesabına geçince yapar.</summary>
-    private static readonly string[] AdminAreas = ["resellers.", "users.", "roles."];
+    private static readonly string[] AdminAreas = ["resellers.", "users.", "roles.", ModemsView, ModemsUnknown];
     public static readonly IReadOnlySet<string> ForAdmin = All.Where(x => AdminAreas.Any(a => x.Name.StartsWith(a))).Select(x => x.Name).ToHashSet();
 }

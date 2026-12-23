@@ -1,0 +1,209 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Channels;
+using Lumo.Core.Metering;
+
+namespace Lumo.Gateway;
+
+/// <summary>
+/// Tek modem bağlantısı. Modem satır satır konuşur: önce "CCID;IMEI;arıza;sürüm" ile kendini tanıtır, sonra gönderilen her okuma komutuna
+/// sayacın yanıtını onaltılık baytlar olarak döner. CCID okunmaz ve saklanmaz.
+/// </summary>
+public sealed class ModemConnection : IAsyncDisposable
+{
+    private const string KeepAlive = "E5";
+    private const int MaxLine = 4096;
+    private readonly GatewayServer _server;
+    private readonly GatewayOptions _o;
+    private readonly TcpClient _client;
+    private readonly ILogger _log;
+    private readonly CancellationTokenSource _closed;
+    private readonly Channel<string> _lines = Channel.CreateBounded<string>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Guid _id = Guid.NewGuid();
+    private Task _pump = Task.CompletedTask;
+
+    public string Endpoint { get; }
+    public Guid? ModemId { get; private set; }
+
+    public ModemConnection(GatewayServer server, TcpClient client, ILogger log, CancellationToken stop)
+    {
+        (_server, _o, _client, _log) = (server, server.Options, client, log);
+        Endpoint = client.Client.RemoteEndPoint?.ToString() ?? "?";
+        _closed = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        client.NoDelay = true;
+        client.SendTimeout = 30_000;
+        client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+        client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 60);
+        client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 15);
+        client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 4);
+        // Hücresel hat sessizce koparsa gönderilen veri onaylanmaz; Linux bunu normalde 15 dakikada anlar, burada 1 dakikaya iner (TCP_USER_TIMEOUT).
+        if (OperatingSystem.IsLinux()) client.Client.SetRawSocketOption(6, 18, BitConverter.GetBytes(60_000));
+    }
+
+    public void Close() => _closed.Cancel();
+
+    public async Task RunAsync()
+    {
+        _pump = PumpAsync();
+        if (await HelloAsync() is not { } hello) return;
+        if (await IdentifyAsync(hello) is not { } modemId) return;
+        ModemId = modemId;
+        _server.Identified(this);
+        _log.LogInformation("Modem {Imei} bağlandı ({Endpoint})", hello.Imei, Endpoint);
+        try
+        {
+            await SendAsync(KeepAlive);
+            await PauseAsync(_o.SettleDelay);
+            while (true)
+            {
+                if (!await _server.WorkAsync(w => w.TouchAsync(modemId, _id, false, _closed.Token))) return;
+                if (await _server.WorkAsync(w => w.ClaimAsync(modemId, _id, _closed.Token)) is { } task) await ReadMeterAsync(modemId, task);
+                else
+                {
+                    await SendAsync(KeepAlive);
+                    await PauseAsync(_o.Poll);
+                }
+            }
+        }
+        finally
+        {
+            _server.Left(this);
+            // Servis kapanıyor olsa da elindeki iş bırakılır; başka bağlantı beklemeden devam eder.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try { await _server.WorkAsync(w => w.DisconnectAsync(modemId, _id, limit.Token)); }
+            catch (Exception ex) { _log.LogWarning(ex, "Modem {Imei} bağlantısının kapanışı yazılamadı", hello.Imei); }
+            _log.LogInformation("Modem {Imei} ayrıldı", hello.Imei);
+        }
+    }
+
+    private async Task<Hello?> HelloAsync()
+    {
+        var deadline = DateTime.UtcNow + _o.HelloTimeout;
+        while (await NextLineAsync(deadline) is { } line)
+        {
+            var parts = line.Split(';', StringSplitOptions.TrimEntries);
+            var at = Array.FindIndex(parts, Imei.IsValid);
+            if (at >= 0)
+                return new(parts[at], parts.ElementAtOrDefault(at + 2) is { Length: > 0 } v ? v[..Math.Min(v.Length, 50)] : null, parts.ElementAtOrDefault(at + 1) == "1",
+                    (_client.Client.RemoteEndPoint as IPEndPoint)?.Address.MapToIPv4().ToString());
+            _log.LogWarning("{Endpoint} geçerli IMEI göndermedi: {Line}", Endpoint, Printable(line));
+        }
+        return null;
+    }
+
+    /// <summary>Kayıtsız modem bir süre açık tutulur; bu sırada kaydedilirse hemen aktif olur.</summary>
+    private async Task<Guid?> IdentifyAsync(Hello hello)
+    {
+        var until = DateTime.UtcNow + _o.UnknownFor;
+        for (var first = true; ; first = false)
+        {
+            var log = first;
+            if (await _server.WorkAsync(w => w.IdentifyAsync(hello, _id, log, _closed.Token)) is { } id) return id;
+            if (first) _log.LogWarning("Kayıtsız modem {Imei} ({Endpoint}); verisi işlenmiyor", hello.Imei, Endpoint);
+            if (DateTime.UtcNow >= until) return null;
+            await PauseAsync(_o.Poll);
+        }
+    }
+
+    private async Task ReadMeterAsync(Guid modemId, MeterTask task)
+    {
+        // Sayacın hangi seçme komutunu istediği biliniyorsa önce o denenir. Bilinen komut da başarısız olduysa öteki yeniden denenir.
+        bool[] variants = task.UseFcb switch { null => [true, false], { } known when task.Tries == 0 => [known], { } known => [known, !known] };
+        var problem = "Sayaç yanıt vermedi.";
+        for (var i = 0; i < variants.Length; i++)
+        {
+            if (i > 0) await PauseAsync(_o.RetryDelay);
+            var (telegram, error) = await ExchangeAsync(modemId, MBus.ReadCommand(task.Number, task.ResetViaNetworkLayer, variants[i]), task.Number);
+            if (telegram is not null)
+            {
+                var fcb = variants[i];
+                await _server.WorkAsync(w => w.CompleteAsync(task.JobId, _id, telegram, fcb, _closed.Token));
+                return;
+            }
+            problem = error ?? problem;
+        }
+        await _server.WorkAsync(w => w.FailAsync(task.JobId, _id, problem, _closed.Token));
+    }
+
+    private async Task<(MBusTelegram?, string?)> ExchangeAsync(Guid modemId, string command, string number)
+    {
+        while (_lines.Reader.TryRead(out _)) { }
+        await SendAsync(command);
+        string? problem = null;
+        var deadline = DateTime.UtcNow + _o.ResponseTimeout;
+        while (await NextLineAsync(deadline) is { } line)
+        {
+            if (MBus.ExtractFrame(line) is not { } frame) continue;
+            await _server.WorkAsync(w => w.TouchAsync(modemId, _id, true, _closed.Token));
+            if (MBus.Parse(frame) is not { } telegram)
+            {
+                _log.LogWarning("{Endpoint} sayaç {Number} için bozuk yanıt: {Line}", Endpoint, number, Printable(line));
+                return (null, "Sayaçtan bozuk yanıt geldi.");
+            }
+            if (telegram.IsFrom(number)) return (telegram, null);
+            // Önceki sayacın geç kalan yanıtı olabilir. Başka sayacın değeri asla bu sayaca yazılmaz.
+            problem = $"Yanıt başka bir sayaçtan geldi ({telegram.Number}).";
+        }
+        return (null, problem);
+    }
+
+    private async Task PumpAsync()
+    {
+        var buffer = new byte[2048];
+        var line = new StringBuilder();
+        try
+        {
+            var stream = _client.GetStream();
+            int read;
+            while ((read = await stream.ReadAsync(buffer, _closed.Token)) > 0)
+                for (var i = 0; i < read; i++)
+                {
+                    var c = (char)buffer[i];
+                    if (c == '\n')
+                    {
+                        if (line.Length is > 0 and <= MaxLine) _lines.Writer.TryWrite(line.ToString().TrimEnd('\r'));
+                        line.Clear();
+                    }
+                    else if (line.Length <= MaxLine) line.Append(c);
+                }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException or InvalidOperationException) { }
+        finally
+        {
+            // Karşı taraf kapattı: bekleyen her şey hemen kesilir.
+            _lines.Writer.TryComplete();
+            try { _closed.Cancel(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    /// <summary>Süre dolarsa null döner, bağlantı kapanırsa hata fırlatır.</summary>
+    private async Task<string?> NextLineAsync(DateTime deadline)
+    {
+        var left = deadline - DateTime.UtcNow;
+        if (left <= TimeSpan.Zero) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
+        limit.CancelAfter(left);
+        try { return await _lines.Reader.ReadAsync(limit.Token); }
+        catch (OperationCanceledException) when (!_closed.IsCancellationRequested) { return null; }
+        catch (ChannelClosedException) { throw new OperationCanceledException(); }
+    }
+
+    private Task PauseAsync(TimeSpan time) => Task.Delay(time, _closed.Token);
+    private async Task SendAsync(string line)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        await _client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(line + "\r\n"), limit.Token);
+    }
+
+    private static string Printable(string s) => new(s.Take(200).Select(c => char.IsControl(c) || c > 126 ? '.' : c).ToArray());
+
+    public async ValueTask DisposeAsync()
+    {
+        _closed.Cancel();
+        _client.Dispose();
+        await _pump;
+        _closed.Dispose();
+    }
+}

@@ -6,6 +6,7 @@ import { useMe } from '@/lib/hooks'
 import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage } from '@/pages/auth'
 import { BuildingPage } from '@/pages/building'
 import { HomePage } from '@/pages/home'
+import { ModemsPage } from '@/pages/modems'
 import { BuildingFormPage, PropertiesPage, SiteFormPage, SitePage } from '@/pages/properties'
 import { ResellerFormPage, ResellersPage } from '@/pages/resellers'
 import { RolesPage } from '@/pages/roles'
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/siteler/yeni" element={guard('buildings.create', <SiteFormPage />)} />
         <Route path="/siteler/:id" element={guard('buildings.view', <SitePage />)} />
         <Route path="/siteler/:id/duzenle" element={guard('buildings.update', <SiteFormPage />)} />
+        <Route path="/modemler" element={guard('modems.view', <ModemsPage />)} />
         <Route path="/bayiler" element={guard('resellers.view', <ResellersPage />)} />
         <Route path="/bayiler/yeni" element={guard('resellers.create', <ResellerFormPage />)} />
         <Route path="/bayiler/:id" element={guard('resellers.update', <ResellerFormPage />)} />

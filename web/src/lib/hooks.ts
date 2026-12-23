@@ -24,6 +24,8 @@ export function useCan() {
 
 export const useCities = () => useQuery({ queryKey: ['cities'], queryFn: () => api<City[]>('GET', 'cities'), staleTime: Infinity })
 
+export const useBuildings = () => useQuery({ queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null }[]>('GET', 'buildings') })
+
 export function useDebounced<T>(value: T, ms = 300) {
   const [v, set] = useState(value)
   useEffect(() => {

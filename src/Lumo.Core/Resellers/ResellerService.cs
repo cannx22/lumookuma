@@ -91,6 +91,7 @@ public sealed class ResellerService(AppDb db, CurrentUser current, AuthService a
         var now = DateTime.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         (reseller.DeletedAt, reseller.IsActive) = (now, false);
+        foreach (var modem in await db.Modems.Where(x => x.ResellerId == id).ToListAsync(ct)) (modem.DeletedAt, modem.ConnectionId, modem.HeartbeatAt) = (now, null, null);
         db.Audit("reseller.delete", id, reseller.Name, id);
         await db.SaveChangesAsync(ct);
         await db.Sessions.IgnoreQueryFilters().Where(x => x.User.ResellerId == id || x.ActingResellerId == id).ExecuteDeleteAsync(ct);

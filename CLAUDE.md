@@ -11,10 +11,12 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - `web`: React + TypeScript + shadcn/ui (Türkçe, mobil uyumlu). Yalnızca API'yi kullanır.
 - `tests/Lumo.Tests`: gerçek PostgreSQL üzerinde testler. `web/e2e`: tarayıcı testleri.
 - `tools/EskiKarsilastirma`: eski ve yeni hesabı karşılaştıran araç; çözüme dahil değildir, `scripts/compare-old.sh` çalıştırır.
-- Gelecek: `Lumo.Gateway` (TCP 1071), PDF servisi (Gotenberg).
+- `src/Lumo.Gateway`: modemlerin bağlandığı ayrı süreç (TCP 1071). Tüm durum veritabanındadır, istenen anda kapanıp açılabilir. Tabloları `Lumo.Api` günceller, servis bekler. Günlük okuma (22:00) ve temizlik de buradadır.
+- `tools/ModemSimulatoru`: gerçek modem gibi davranan istemci; testler ve elle deneme için.
 
 ## Komutlar
-- `scripts/dev-db.sh start|stop|status`, `dotnet test`, `scripts/e2e.sh`
+- `scripts/dev-db.sh start|stop|status`; `scripts/test.sh [test sınıfı ...]` (sunucu testleri, gruplar aynı anda, ≈40 sn); `scripts/e2e.sh [dosya]` (tarayıcı testleri, ≈1 dk)
+- Simülatör: `dotnet run --project tools/ModemSimulatoru -- 127.0.0.1 1071 yeni 12345678:kalorimetre:1520.5`
 - `ESKI_PROJE=<eski proje klasörü> scripts/compare-old.sh [adet] [--altin]`: rastgele binaları iki motorda hesaplar, fark varsa hata verir (5000 bina ≈ 1 dk). Eski kodu yalnızca git dışındaki `.local/eski`'ye kopyalar. **`Lumo.Billing` değişince çalıştır.** `--altin`, `dotnet test`'in kullandığı kayıtlı sonuçları yeniler; yalnızca onaylı bir değişiklikten sonra kullan.
 - Migration: `dotnet ef migrations add Ad --project src/Lumo.Core --startup-project src/Lumo.Api -o Data/Migrations`
 
@@ -25,6 +27,9 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Kimse kendisinde olmayan yetkiyi veremez, kendinden yetkili kişiyi yönetemez.
 - İlişkiler değişmeyen iç ID ile kurulur; IMEI, sayaç no, daire no ile asla.
 - Bina, daire, sayaç silmenin tek yolu `RecordCloser`'dır; açık işleri de kapatır. Geçmiş okuma ve faturalar silinmez.
+- **Okuma işleri (`ReadingJob`) kilit değil süreli kira kullanır.** Sonuç yalnızca kirayı tutan bağlantı, sayaç numarası ve modemin binası hâlâ aynıysa yazılır; değilse atılır. Modem binadan ayrılırken tek yol `ReadingQueue.ReleaseModemAsync`.
+- `Meter` ve `ReadingJob` satır sürümü (xmin) taşır: yüklenip kaydedilen sayaç arada `ExecuteUpdate` ile değiştirilmemelidir.
+- Modem protokolü: `CCID;IMEI;arıza;sürüm` tanışması (CCID okunmaz), `E5` canlılık, okuma komutu `sıfırla-seç-iste`. `MBus.ReadCommand` çıktısı ve değer seçme kuralı eski sistemle birebir doğrulanmıştır, değiştirme.
 - Paket sınırı (`PackageService.RequireRoomAsync`) açık işlem içinde, bayi satırı kilitlenerek denetlenir. Abonelik salt-okunur kuralı `UseAccessRules` içindedir.
 - Sayaç düzenleme isteği endeks değiştirmez; endeks yalnızca `/meters/{id}/index` ve okuma ile değişir.
 - **Hesaplama mantığı kullanıcı onayı olmadan değişmez.** Onaylı düzeltmeler aşağıdadır.
@@ -64,7 +69,7 @@ Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 - [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon
 - [x] 2. Hesaplama motoru ve eski/yeni karşılaştırma testleri
 - [x] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
-- [ ] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
+- [x] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
 - [ ] 5. Dönem, site faturalandırma, PDF, Excel
 - [ ] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
 - [ ] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi

@@ -6,6 +6,7 @@ using Lumo.Core.Common;
 using Lumo.Core.Data;
 using Lumo.Core.Email;
 using Lumo.Core.Identity;
+using Lumo.Core.Metering;
 using Lumo.Core.Properties;
 using Lumo.Core.Resellers;
 using Microsoft.AspNetCore.Authentication;
@@ -40,6 +41,8 @@ services.AddScoped<PackageService>();
 services.AddScoped<PropertyService>();
 services.AddScoped<FlatService>();
 services.AddScoped<RecordCloser>();
+services.AddScoped<ReadingQueue>();
+services.AddScoped<ModemService>();
 
 services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
 services.AddAuthentication(SessionAuthentication.SchemeName).AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, null);
@@ -87,6 +90,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapManagement();
 api.MapProperties();
+api.MapModems();
 app.Map("/api/{**rest}", IResult () => throw AppException.NotFound("Adres")).AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 

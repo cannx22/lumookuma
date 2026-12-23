@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Building2, ChevronRight, CircleAlert, MapPin, Pencil, Plus, Trash2, Warehouse } from 'lucide-react'
+import { ArrowLeft, Building2, ChevronRight, CircleAlert, MapPin, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ConfirmDialog, PageHeader, Pager, SearchBox, Section, States } from '@/components/app/common'
@@ -86,6 +86,7 @@ export function SitePage() {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const { busy, run } = useSubmit(['properties', 'package'])
+  const read = useSubmit(['reading'])
   const { data: s, error } = useQuery({ queryKey: ['site', id], queryFn: () => api<Site>('GET', `sites/${id}`) })
   return (
     <>
@@ -95,6 +96,7 @@ export function SitePage() {
           <PageHeader title={s.name} description={s.address ?? undefined}>
             {can('buildings.delete') && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Sil</Button>}
             {can('buildings.update') && <Button asChild variant="outline"><Link to={`/siteler/${id}/duzenle`}><Pencil />Düzenle</Link></Button>}
+            {can('readings.start') && s.blocks.length > 0 && <SubmitButton type="button" variant="outline" busy={read.busy} onClick={() => read.run(() => api('POST', `sites/${id}/reading`), undefined, 'Tüm blokların okuması başladı.')}><RadioTower />Tüm blokları oku</SubmitButton>}
             {can('buildings.create') && <Button asChild><Link to={`/binalar/yeni?site=${id}`}><Plus />Blok ekle</Link></Button>}
           </PageHeader>
           <States empty={s.blocks.length === 0 && 'Bu sitede henüz blok yok. "Blok ekle" ile ilk bloğu oluşturun.'}>

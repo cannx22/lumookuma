@@ -17,6 +17,7 @@ public static class PropertyEndpoints
         sites.MapDelete("/{id:guid}", async (Guid id, PropertyService s, CancellationToken ct) => { await s.DeleteSiteAsync(id, ct); return Results.NoContent(); }).Require(Permissions.BuildingsDelete);
 
         var buildings = api.MapGroup("/buildings");
+        buildings.MapGet("/", (PropertyService s, CancellationToken ct) => s.OptionsAsync(ct)).Require(Permissions.BuildingsView);
         buildings.MapGet("/{id:guid}", (Guid id, PropertyService s, CancellationToken ct) => s.GetAsync(id, ct)).Require(Permissions.BuildingsView);
         buildings.MapPost("/", async (SaveBuilding r, PropertyService s, CancellationToken ct) => new { id = await s.CreateAsync(r, ct) }).Require(Permissions.BuildingsCreate);
         buildings.MapPut("/{id:guid}", async (Guid id, SaveBuilding r, PropertyService s, CancellationToken ct) => { await s.UpdateAsync(id, r, ct); return Results.NoContent(); }).Require(Permissions.BuildingsUpdate);
