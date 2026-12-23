@@ -15,6 +15,9 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - `src/Lumo.Documents`: PDF (A5 fatura, 80 mm fiş, A4 liste) ve Excel. Ayrı servis gerektirmez; yazı tipi gömülüdür. PDFsharp **6.2.4'te sabittir**: 6.5+ AGPL veya ücretli lisans ister.
 - `tools/ModemSimulatoru`: gerçek modem gibi davranan istemci; testler ve elle deneme için.
 
+## Yayın
+`Dockerfile` üç imaj üretir (web, gateway, backup); `docker-compose.yml` Coolify içindir, kurulum README.md'de. Tabloları yalnızca `web` günceller. Günlük yedek `scripts/backup.sh`. Geliştirme bilgisayarında Docker yok: imajlar burada derlenmedi, yalnızca aynı `dotnet publish` çıktısı uçtan uca denendi.
+
 ## Komutlar
 - `scripts/dev-db.sh start|stop|status`; `scripts/test.sh [test sınıfı ...]` (sunucu testleri, gruplar aynı anda, ≈40 sn); `scripts/e2e.sh [dosya]` (tarayıcı testleri, ≈1 dk)
 - Simülatör: `dotnet run --project tools/ModemSimulatoru -- 127.0.0.1 1071 yeni 12345678:kalorimetre:1520.5`
@@ -78,6 +81,11 @@ Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 - [x] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
 - [x] 5. Dönem, site faturalandırma, PDF, Excel
 - [x] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
-- [ ] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi
+- [x] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi
 
 Her aşama sonunda: testler geçer, bu dosya güncellenir, commit atılır. Kullanıcı 23.12.2026'da kalan aşamaların onay beklenmeden art arda yapılmasını istedi; hesaplama mantığını değiştirmek yine onay ister. Test edilemeyenler açıkça söylenir.
+
+## Kalan işler
+- Denenmedi: Docker imajları ve Coolify, gerçek modem ve sayaç, gerçek SMTP.
+- Kullanıcı kararı bekleyen: korunan iki eski davranış (`UninvoicedExtraCosts`, `UndistributedExemptions`).
+- Altyapısı hazır, yapılmadı: ödeme (paket değişiklik kaydına bağlanır), mobil uygulama (`Authorization: Bearer` ile aynı API), SMS gönderimi, yedeğin başka sunucuya kopyalanması.

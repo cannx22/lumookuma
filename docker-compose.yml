@@ -1,0 +1,70 @@
+# Coolify: "Docker Compose" türünde kaynak olarak eklenir. Adım adım anlatım README.md'de.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lumo
+      POSTGRES_USER: lumo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlanmalı}
+      # Sıralama testlerdekiyle aynı olsun; Türkçe ad sıralamasını uygulama kendisi belirler.
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumo -d lumo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: { context: ., target: web }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    expose: ["8080"]
+    environment:
+      DATABASE_URL: Host=db;Port=5432;Database=lumo;Username=lumo;Password=${POSTGRES_PASSWORD}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL tanımlanmalı}
+      APP_SECRET: ${APP_SECRET:?APP_SECRET tanımlanmalı}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+
+  gateway:
+    build: { context: ., target: gateway }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    # Modemler doğrudan bu porta bağlanır; Coolify'ın alan adı yönlendirmesinden geçmez.
+    ports:
+      - "${MODEM_PORT:-1071}:1071"
+    environment:
+      DATABASE_URL: Host=db;Port=5432;Database=lumo;Username=lumo;Password=${POSTGRES_PASSWORD}
+      MODEM_PORT: "1071"
+      MODEM_SETTLE_SECONDS: ${MODEM_SETTLE_SECONDS:-10}
+      MODEM_POLL_SECONDS: ${MODEM_POLL_SECONDS:-5}
+      MODEM_RESPONSE_SECONDS: ${MODEM_RESPONSE_SECONDS:-30}
+      MODEM_RETRY_SECONDS: ${MODEM_RETRY_SECONDS:-10}
+
+  backup:
+    build: { context: ., target: backup }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      PGUSER: lumo
+      PGDATABASE: lumo
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_DAYS: ${BACKUP_DAYS:-14}
+    volumes:
+      - yedekler:/yedek
+
+volumes:
+  db-data:
+  yedekler:

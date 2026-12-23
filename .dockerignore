@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/node_modules
+**/dist
+.git
+.local
+.env
+.env.*
+*.dump
+tests
+web/e2e
