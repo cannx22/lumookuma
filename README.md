@@ -12,7 +12,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma ve su giderini dairelere paylaştırı
 ## Coolify ile kurulum
 
 1. **DNS:** alan adınız için sunucunun IP adresine A kaydı açın. Modemler için de ayrı bir ad (ör. `modem.ornek.com`) açmanız önerilir; sunucu değişirse modemlere tek tek gitmezsiniz. Cloudflare kullanıyorsanız modem adresinde vekil (turuncu bulut) **kapalı** olmalıdır.
-2. **Kaynak:** Coolify'da *New Resource → Git Repository* ile bu depoyu seçin. *Build Pack* **Docker Compose**, dosya `/docker-compose.yml`, dal `main`.
+2. **Kaynak:** Coolify'da *New Resource → Git Repository* ile bu depoyu seçin. *Build Pack* (yeni sürümde *Build strategy*) **Docker Compose**, dosya `/docker-compose.yml`, dal `main`.
 3. **Ortam değişkenleri:** aşağıdakileri girin. Tümü [.env.example](.env.example) içinde açıklanmıştır.
 
    | Değişken | Değer |
