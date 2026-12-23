@@ -12,6 +12,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - `tests/Lumo.Tests`: gerçek PostgreSQL üzerinde testler. `web/e2e`: tarayıcı testleri.
 - `tools/EskiKarsilastirma`: eski ve yeni hesabı karşılaştıran araç; çözüme dahil değildir, `scripts/compare-old.sh` çalıştırır.
 - `src/Lumo.Gateway`: modemlerin bağlandığı ayrı süreç (TCP 1071). Tüm durum veritabanındadır, istenen anda kapanıp açılabilir. Tabloları `Lumo.Api` günceller, servis bekler. Günlük okuma (22:00) ve temizlik de buradadır.
+- `src/Lumo.Documents`: PDF (A5 fatura, 80 mm fiş, A4 liste) ve Excel. Ayrı servis gerektirmez; yazı tipi gömülüdür. PDFsharp **6.2.4'te sabittir**: 6.5+ AGPL veya ücretli lisans ister.
 - `tools/ModemSimulatoru`: gerçek modem gibi davranan istemci; testler ve elle deneme için.
 
 ## Komutlar
@@ -33,6 +34,10 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Paket sınırı (`PackageService.RequireRoomAsync`) açık işlem içinde, bayi satırı kilitlenerek denetlenir. Abonelik salt-okunur kuralı `UseAccessRules` içindedir.
 - Sayaç düzenleme isteği endeks değiştirmez; endeks yalnızca `/meters/{id}/index` ve okuma ile değişir.
 - **Hesaplama mantığı kullanıcı onayı olmadan değişmez.** Onaylı düzeltmeler aşağıdadır.
+- Dönem (`TermService`): bina satırı kilitlenir, binada tek onaysız dönem olur. Daire ve sayaç bilgisi döneme kopyalanır; sonradan değişse de fatura değişmez. Onay endeksi devreder, geri alma eski haline döndürür; dönemden sonra gelen okuma ve sayaç değişimi ikisinde de korunur.
+- Fatura satırları tek yerden (`InvoiceLines`) üretilir ve toplamları her zaman fatura toplamıdır; ekran, PDF ve fiş aynı satırları kullanır.
+- Excel aktarımı (`MeterSheetService`) önce ön izlenir; hata varsa hiçbir satır işlenmez. Eski tarihli dosya yeni okumayı ezmez.
+- Arayüzde "9.000" dokuz bindir (`parseNumber`).
 - Gizli değerler git'e girmez. Eski `docs` JSON'larında isim/telefon alanları vardır; test verisi olacaksa önce anonimleştir.
 
 ## Alınan kararlar
@@ -70,7 +75,7 @@ Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 - [x] 2. Hesaplama motoru ve eski/yeni karşılaştırma testleri
 - [x] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
 - [x] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
-- [ ] 5. Dönem, site faturalandırma, PDF, Excel
+- [x] 5. Dönem, site faturalandırma, PDF, Excel
 - [ ] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
 - [ ] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi
 

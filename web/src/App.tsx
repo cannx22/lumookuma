@@ -10,6 +10,7 @@ import { ModemsPage } from '@/pages/modems'
 import { BuildingFormPage, PropertiesPage, SiteFormPage, SitePage } from '@/pages/properties'
 import { ResellerFormPage, ResellersPage } from '@/pages/resellers'
 import { RolesPage } from '@/pages/roles'
+import { TermFormPage, TermPage, TermsPage } from '@/pages/terms'
 import { UsersPage } from '@/pages/users'
 
 const Empty = ({ text }: { text: string }) => (
@@ -42,6 +43,9 @@ export default function App() {
         <Route path="/siteler/:id" element={guard('buildings.view', <SitePage />)} />
         <Route path="/siteler/:id/duzenle" element={guard('buildings.update', <SiteFormPage />)} />
         <Route path="/modemler" element={guard('modems.view', <ModemsPage />)} />
+        <Route path="/donemler" element={guard('terms.view', <TermsPage />)} />
+        <Route path="/donemler/yeni" element={guard('terms.create', <TermFormPage />)} />
+        <Route path="/donemler/:id" element={guard('terms.view', <TermPage />)} />
         <Route path="/bayiler" element={guard('resellers.view', <ResellersPage />)} />
         <Route path="/bayiler/yeni" element={guard('resellers.create', <ResellerFormPage />)} />
         <Route path="/bayiler/:id" element={guard('resellers.update', <ResellerFormPage />)} />

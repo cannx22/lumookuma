@@ -70,11 +70,11 @@ const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: '
 export const formatNumber = (v: number | null | undefined) => (v == null ? '—' : plain.format(v))
 export const formatMoney = (v: number | null | undefined) => (v == null ? '—' : currency.format(v))
 
-/** "1.234,5", "1234,5" ve "1234.5" aynı sayıdır. Boşsa null, okunamıyorsa NaN döner. */
+/** "1.234,5", "1234,5" ve "1234.5" aynı sayıdır. "9.000" Türkçe yazımdaki gibi dokuz bindir, dokuz değil. Boşsa null, okunamıyorsa NaN döner. */
 export function parseNumber(text: string): number | null {
   const t = text.trim().replace(/\s/g, '')
   if (!t) return null
-  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t)
+  return Number(t.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t)
 }
 /** Okunamayan sayı sunucuya -1 gider; alanın kendi hata metni gösterilir. */
 export const sendNumber = (text: string) => {

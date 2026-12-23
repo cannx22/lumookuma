@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Gauge, History, Pencil, PencilLine, Plus, RadioTower, Repeat2, Split, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ConfirmDialog, PageHeader, SearchBox, States } from '@/components/app/common'
+import { BackLink, ConfirmDialog, PageHeader, SearchBox, States } from '@/components/app/common'
 import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
 import { SelectField, TextField } from '@/components/app/form'
 import { Badge } from '@/components/ui/badge'
@@ -13,7 +13,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, flatTypes, meterTypes, options, readingSources, rooms, sharings, type Building, type Flat, type Meter, type MeterType, type Reading, type Sharing } from '@/lib/api'
 import { formatDate, formatNumber, inputNumber, sendNumber, useCan, useSubmit } from '@/lib/hooks'
 import { BuildingModems, ReadingBar } from './modems'
-import { BackLink } from './properties'
+import { BuildingCosts } from './costs'
+import { ExcelMenu } from './sheets'
+import { OwnerTerms } from './terms'
 
 type Modal =
   | { kind: 'flat'; flat: Flat | null }
@@ -39,14 +41,19 @@ export function BuildingPage() {
           <PageHeader title={b.name} description={`${b.flatCount} daire, ${b.meterCount} sayaç`}>
             {can('buildings.delete') && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Sil</Button>}
             {can('buildings.update') && <Button asChild variant="outline"><Link to={`/binalar/${id}/duzenle`}><Pencil />Düzenle</Link></Button>}
+            <ExcelMenu path={`buildings/${b.id}`} />
           </PageHeader>
           <ReadingBar buildingId={b.id} />
           <Tabs value={query.get('sekme') ?? 'daireler'} onValueChange={(sekme) => setQuery(sekme === 'daireler' ? {} : { sekme }, { replace: true })} className="gap-5">
             <TabsList className="max-w-full justify-start overflow-x-auto">
               <TabsTrigger value="daireler">Daireler</TabsTrigger>
+              {can('terms.view') && <TabsTrigger value="donemler">Dönemler</TabsTrigger>}
+              {can('terms.view') && <TabsTrigger value="giderler">Giderler</TabsTrigger>}
               {can('modems.view') && <TabsTrigger value="modemler">Modemler</TabsTrigger>}
             </TabsList>
             <TabsContent value="daireler" className="grid gap-5"><Flats buildingId={b.id} /></TabsContent>
+            <TabsContent value="donemler" className="grid gap-5"><OwnerTerms buildingId={b.id} /></TabsContent>
+            <TabsContent value="giderler" className="grid gap-5"><BuildingCosts buildingId={b.id} /></TabsContent>
             <TabsContent value="modemler" className="grid gap-5"><BuildingModems building={b} /></TabsContent>
           </Tabs>
           <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} busy={busy} title="Bina silinsin mi?" confirm="Binayı sil"

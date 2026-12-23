@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Building2, ChevronsUpDown, IdCard, KeyRound, LayoutDashboard, LogOut, Router, ShieldCheck, Store, Undo2, Users } from 'lucide-react'
+import { Building2, ChevronsUpDown, IdCard, KeyRound, LayoutDashboard, LogOut, ReceiptText, Router, ShieldCheck, Store, Undo2, Users } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -15,6 +15,7 @@ const groups: { label: string | null; items: NavItem[] }[] = [
     items: [
       { to: '/', label: 'Ana sayfa', icon: LayoutDashboard, permission: null },
       { to: '/binalar', also: '/siteler', label: 'Binalar', icon: Building2, permission: 'buildings.view' },
+      { to: '/donemler', label: 'Dönemler', icon: ReceiptText, permission: 'terms.view' },
       { to: '/modemler', label: 'Modemler', icon: Router, permission: 'modems.view' },
     ],
   },

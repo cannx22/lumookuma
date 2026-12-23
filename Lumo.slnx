@@ -3,6 +3,7 @@
     <Project Path="src/Lumo.Api/Lumo.Api.csproj" />
     <Project Path="src/Lumo.Billing/Lumo.Billing.csproj" />
     <Project Path="src/Lumo.Core/Lumo.Core.csproj" />
+    <Project Path="src/Lumo.Documents/Lumo.Documents.csproj" />
     <Project Path="src/Lumo.Gateway/Lumo.Gateway.csproj" />
   </Folder>
   <Folder Name="/tests/">

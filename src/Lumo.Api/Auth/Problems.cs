@@ -23,6 +23,7 @@ public static class Problems
         ["ix_meters_building_id_number"] = ("number", "Bu numara binadaki başka bir sayaçta kayıtlı."),
         ["ix_modems_imei"] = ("imei", "Bu IMEI başka bir hesapta kayıtlı. Numarayı kontrol edin, doğruysa sağlayıcınızla görüşün."),
         ["ix_reading_jobs_open_meter"] = ("", "Bu sayaç zaten okuma sırasında."),
+        ["ix_terms_pending"] = ("", "Bu binada onay bekleyen bir dönem zaten var."),
         ["ix_resellers_name"] = ("name", "Bu isimde bir bayi zaten var."),
     };
 

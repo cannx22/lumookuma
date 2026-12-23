@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Lumo.Core\Lumo.Core.csproj" />
+    <ProjectReference Include="..\Lumo.Documents\Lumo.Documents.csproj" />
   </ItemGroup>
 
   <ItemGroup>

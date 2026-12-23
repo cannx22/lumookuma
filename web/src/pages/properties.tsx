@@ -1,19 +1,18 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Building2, ChevronRight, CircleAlert, MapPin, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
+import { Building2, ChevronRight, CircleAlert, MapPin, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ConfirmDialog, PageHeader, Pager, SearchBox, Section, States } from '@/components/app/common'
+import { BackLink, ConfirmDialog, PageHeader, Pager, SearchBox, Section, States } from '@/components/app/common'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, type Block, type Building, type Paged, type Property, type Site } from '@/lib/api'
 import { inputNumber, sendNumber, useCan, useCities, useDebounced, useSubmit } from '@/lib/hooks'
-
-export const BackLink = ({ to, children }: { to: string; children: string }) => (
-  <Link to={to} className="flex items-center gap-1.5 justify-self-start text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />{children}</Link>
-)
+import { ExcelMenu } from './sheets'
+import { OwnerTerms } from './terms'
 
 function Counts({ item }: { item: Block }) {
   return (
@@ -82,6 +81,7 @@ export function PropertiesPage() {
 
 export function SitePage() {
   const { id } = useParams()
+  const [query, setQuery] = useSearchParams()
   const can = useCan()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
@@ -96,12 +96,19 @@ export function SitePage() {
           <PageHeader title={s.name} description={s.address ?? undefined}>
             {can('buildings.delete') && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Sil</Button>}
             {can('buildings.update') && <Button asChild variant="outline"><Link to={`/siteler/${id}/duzenle`}><Pencil />Düzenle</Link></Button>}
+            {s.blocks.length > 0 && <ExcelMenu path={`sites/${s.id}`} />}
             {can('readings.start') && s.blocks.length > 0 && <SubmitButton type="button" variant="outline" busy={read.busy} onClick={() => read.run(() => api('POST', `sites/${id}/reading`), undefined, 'Tüm blokların okuması başladı.')}><RadioTower />Tüm blokları oku</SubmitButton>}
             {can('buildings.create') && <Button asChild><Link to={`/binalar/yeni?site=${id}`}><Plus />Blok ekle</Link></Button>}
           </PageHeader>
-          <States empty={s.blocks.length === 0 && 'Bu sitede henüz blok yok. "Blok ekle" ile ilk bloğu oluşturun.'}>
-            <div className="divide-y overflow-hidden rounded-2xl border bg-card">{s.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>
-          </States>
+          <Tabs value={query.get('sekme') ?? 'bloklar'} onValueChange={(sekme) => setQuery(sekme === 'bloklar' ? {} : { sekme }, { replace: true })} className="gap-5">
+            <TabsList><TabsTrigger value="bloklar">Bloklar</TabsTrigger>{can('terms.view') && <TabsTrigger value="donemler">Dönemler</TabsTrigger>}</TabsList>
+            <TabsContent value="bloklar">
+              <States empty={s.blocks.length === 0 && 'Bu sitede henüz blok yok. "Blok ekle" ile ilk bloğu oluşturun.'}>
+                <div className="divide-y overflow-hidden rounded-2xl border bg-card">{s.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>
+              </States>
+            </TabsContent>
+            <TabsContent value="donemler" className="grid gap-5"><OwnerTerms siteId={s.id} /></TabsContent>
+          </Tabs>
           <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} busy={busy} title="Site silinsin mi?" confirm="Siteyi sil"
             description={<><strong>{s.name}</strong> ve {s.blocks.length} bloğu, daireleri ve sayaçlarıyla birlikte listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
             onConfirm={() => run(() => api('DELETE', `sites/${id}`), () => navigate('/binalar'), 'Site silindi.')} />

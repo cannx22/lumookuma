@@ -30,9 +30,10 @@ public static class BillingEngine
     public static IReadOnlyList<MeterInput> MissingReadings(BillingInput input) =>
         input.Flats.SelectMany(f => f.Meters).Where(m => MeterTypes(input.Term).Contains(m.Type) && IsMissing(m, input.NowUtc)).ToList();
 
-    internal static MeterType[] MeterTypes(TermType term) => term switch
+    /// <summary>Dönem türüne giren sayaçlar. Yazın kalorimetre hesaba girmez, endeksi kış dönemine kalır.</summary>
+    public static IReadOnlyList<MeterType> MeterTypes(TermType term) => term switch
     {
-        TermType.Winter => [MeterType.Calorimeter, MeterType.HotWater, MeterType.ColdWater],
+        TermType.Winter => (MeterType[])[MeterType.Calorimeter, MeterType.HotWater, MeterType.ColdWater],
         TermType.Summer => [MeterType.HotWater, MeterType.ColdWater],
         _ => Enum.GetValues<MeterType>()
     };

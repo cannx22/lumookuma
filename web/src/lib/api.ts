@@ -212,3 +212,101 @@ export const rooms = {
   bathroom1: 'Banyo 1', bathroom2: 'Banyo 2', dressingRoom: 'Giyinme odası', bedroom: 'Yatak odası', studyRoom: 'Çalışma odası',
 } as const
 export const options = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }))
+
+export type TermType = 'winter' | 'summer' | 'reset'
+export type CostSharing = 'equal' | 'floorArea' | 'direct'
+export type TermListItem = {
+  id: string
+  buildingId: string
+  buildingName: string
+  siteId: string | null
+  siteName: string | null
+  groupId: string | null
+  name: string
+  type: TermType
+  startsAt: string
+  endsAt: string
+  dueDate: string | null
+  invoiceTotal: number
+  invoiceCount: number
+  isApproved: boolean
+  createdAt: string
+}
+export type Invoice = {
+  id: string
+  flatId: string
+  subscriberNo: number
+  flatNumber: string
+  flatType: Flat['type']
+  floorArea: number
+  occupantName: string | null
+  phone: string | null
+  total: number
+  meters: { number: string; type: MeterType; firstIndex: number | null; lastIndex: number | null; carriedUsage: number; usage: number; lastReadingAt: string | null; isDefective: boolean; sharing: Sharing; isExempt: boolean }[]
+  lines: { group: string; label: string; amount: number }[]
+  notes: string[]
+}
+export type Term = Omit<TermListItem, 'groupId' | 'invoiceCount' | 'isApproved'> & {
+  gasPriceType: 'invoiced' | 'inferred'
+  billDate: string | null
+  parameters: { gasInvoiceAmount: number; waterUnitPrice: number; serviceFee: number; manipulationRate: number; sharedRate: number; waterTemperature: number; lowerCalorificValue: number }
+  summary: { invoicedFloorArea: number; hotWaterUsage: number; averageUsagePerM2: number; invoicedGasUsage: number; waterHeatingCost: number }
+  gasUnitPrice: number
+  uninvoicedExtraCosts: number
+  undistributedExemptions: number
+  description: string | null
+  reminder: string | null
+  approvedAt: string | null
+  approvedBy: string | null
+  canRevert: boolean
+  invoices: Invoice[]
+}
+export type TermDraft = {
+  buildingId: string
+  buildingName: string
+  startsAt: string | null
+  blocked: string | null
+  gasUnitPrice: number
+  waterUnitPrice: number
+  serviceFee: number
+  manipulationRate: number
+  sharedRate: number
+  waterTemperature: number
+  lowerCalorificValue: number
+  meterCount: number
+  missing: { flat: string; number: string; type: MeterType; reason: string }[]
+}
+export type ExtraCost = { id: string; description: string; amount: number; sharing: CostSharing; isRecurring: boolean; isEnabled: boolean; flatIds: string[] }
+export type SheetResult = {
+  applied: boolean
+  rows: number
+  newFlats: number
+  updatedFlats: number
+  newMeters: number
+  updatedMeters: number
+  indexChanges: number
+  errors: { row: number; text: string }[]
+  warnings: { row: number; text: string }[]
+}
+
+export const termTypes: Record<TermType, string> = { winter: 'Kış', summer: 'Yaz', reset: 'Devir' }
+export const costSharings: Record<CostSharing, string> = { equal: 'Dairelere eşit bölünür', floorArea: 'Daire alanına göre bölünür', direct: 'Her daireye bu tutar yazılır' }
+
+/** Dosyayı indirir; hata olursa sayfa bozulmaz, sunucunun mesajı fırlatılır. */
+export async function download(path: string, body?: unknown) {
+  let res: Response
+  try {
+    res = await fetch(`/api/v1/${path}`, { method: body ? 'POST' : 'GET', headers: { 'X-Lumo': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  } catch {
+    throw new ApiError(0, 'offline', 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.')
+  }
+  if (!res.ok) {
+    const e = await res.json().catch(() => null)
+    throw new ApiError(res.status, e?.code ?? 'unexpected', e?.message ?? 'Dosya hazırlanamadı.', e?.fields)
+  }
+  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
+  const url = URL.createObjectURL(await res.blob())
+  const a = Object.assign(document.createElement('a'), { href: url, download: name ? decodeURIComponent(name) : 'lumo-okuma' })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}

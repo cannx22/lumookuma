@@ -14,8 +14,9 @@ public static class Permissions
 
     public const string BuildingsView = "buildings.view", BuildingsCreate = "buildings.create", BuildingsUpdate = "buildings.update", BuildingsDelete = "buildings.delete";
     public const string FlatsCreate = "flats.create", FlatsUpdate = "flats.update", FlatsDelete = "flats.delete";
-    public const string MetersCreate = "meters.create", MetersUpdate = "meters.update", MetersDelete = "meters.delete", MetersSetIndex = "meters.set-index";
+    public const string MetersCreate = "meters.create", MetersUpdate = "meters.update", MetersDelete = "meters.delete", MetersSetIndex = "meters.set-index", MetersImport = "meters.import";
     public const string ModemsView = "modems.view", ModemsManage = "modems.manage", ModemsUnknown = "modems.unknown", ReadingsStart = "readings.start";
+    public const string TermsView = "terms.view", TermsCreate = "terms.create", TermsApprove = "terms.approve", TermsRevert = "terms.revert", TermsDelete = "terms.delete", CostsManage = "costs.manage";
 
     public static readonly IReadOnlyList<PermissionInfo> All =
     [
@@ -35,9 +36,16 @@ public static class Permissions
         new(MetersUpdate, "Sayaçlar", "Sayaç düzenleme, değiştirme ve paylaşım tipi"),
         new(MetersSetIndex, "Sayaçlar", "Elle endeks girme"),
         new(MetersDelete, "Sayaçlar", "Sayaç silme"),
+        new(MetersImport, "Sayaçlar", "Excel ile daire, sayaç ve endeks aktarma"),
         new(ModemsView, "Modemler", "Modemleri ve durumlarını görme"),
         new(ModemsManage, "Modemler", "Modem ekleme, düzenleme, taşıma ve silme"),
         new(ReadingsStart, "Modemler", "Okuma başlatma ve durdurma"),
+        new(TermsView, "Dönemler", "Dönem ve faturaları görme, PDF ve Excel alma"),
+        new(TermsCreate, "Dönemler", "Dönem ve devir dönemi oluşturma"),
+        new(TermsApprove, "Dönemler", "Dönem onaylama"),
+        new(TermsRevert, "Dönemler", "Dönem onayını geri alma"),
+        new(TermsDelete, "Dönemler", "Onaysız dönemi silme"),
+        new(CostsManage, "Dönemler", "Ek giderleri düzenleme"),
         new(ModemsUnknown, "Modemler", "Kayıtsız modem denemelerini görme", true),
         new(ProfileView, "Bayi bilgileri", "Kendi bayi bilgilerini görme"),
         new(ProfileUpdate, "Bayi bilgileri", "Kendi bayi bilgilerini düzenleme"),

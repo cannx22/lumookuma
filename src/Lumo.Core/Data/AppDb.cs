@@ -4,6 +4,7 @@ using Lumo.Core.Identity;
 using Lumo.Core.Metering;
 using Lumo.Core.Properties;
 using Lumo.Core.Resellers;
+using Lumo.Core.Terms;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lumo.Core.Data;
@@ -33,6 +34,9 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
     public DbSet<ReadingBatch> ReadingBatches => Set<ReadingBatch>();
     public DbSet<ReadingJob> ReadingJobs => Set<ReadingJob>();
     public DbSet<DeviceEvent> DeviceEvents => Set<DeviceEvent>();
+    public DbSet<BillingTerm> Terms => Set<BillingTerm>();
+    public DbSet<TermInvoice> TermInvoices => Set<TermInvoice>();
+    public DbSet<ExtraCost> ExtraCosts => Set<ExtraCost>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -144,6 +148,34 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
             e.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Modem>().WithMany().HasForeignKey(x => x.ModemId).OnDelete(DeleteBehavior.Restrict);
         });
+        b.Entity<BillingTerm>(e =>
+        {
+            e.ToTable("terms");
+            e.Property(x => x.Version).IsRowVersion();
+            e.OwnsOne(x => x.Parameters);
+            e.OwnsOne(x => x.Summary);
+            e.Navigation(x => x.Parameters).IsRequired();
+            e.Navigation(x => x.Summary).IsRequired();
+            Json(e.Property(x => x.ExtraCosts));
+            e.HasIndex(x => new { x.BuildingId, x.CreatedAt });
+            // Bir binada en çok bir onaysız dönem olabilir.
+            e.HasIndex(x => x.BuildingId).IsUnique().HasFilter("approved_at is null and deleted_at is null").HasDatabaseName("ix_terms_pending");
+            e.HasOne<Building>().WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Invoices).WithOne().HasForeignKey(x => x.TermId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Meters).WithOne().HasForeignKey(x => x.TermId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<TermInvoice>(e =>
+        {
+            Json(e.Property(x => x.Detail));
+            e.HasOne<Flat>().WithMany().HasForeignKey(x => x.FlatId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<TermMeter>(e =>
+        {
+            e.ToTable("term_meters");
+            e.Ignore(x => x.Usage);
+            e.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<ExtraCost>().HasOne<Building>().WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<DeviceEvent>().HasIndex(x => new { x.ResellerId, x.CreatedAt });
 
         foreach (var type in b.Model.GetEntityTypes().Where(t => typeof(IResellerOwned).IsAssignableFrom(t.ClrType)).ToList())
@@ -154,6 +186,12 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
     /// <summary>Kaydetme çağrısına dahil edilir; işlem başarısızsa kayıt da oluşmaz.</summary>
     public void Audit(string action, Guid? targetId = null, string? detail = null, Guid? resellerId = null) =>
         AuditLogs.Add(new AuditLog { Action = action, TargetId = targetId, Detail = detail, UserId = scope.UserId, ResellerId = scope.ResellerId ?? resellerId });
+
+    /// <summary>Hiç değişmeyen ayrıntılar (fatura kalemleri gibi) tek sütunda saklanır.</summary>
+    private static void Json<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<T> p) where T : class => p.HasColumnType("jsonb")
+        .HasConversion(v => System.Text.Json.JsonSerializer.Serialize(v, JsonOptions), v => System.Text.Json.JsonSerializer.Deserialize<T>(v, JsonOptions)!,
+            new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<T>((x, y) => ReferenceEquals(x, y), x => x.GetHashCode(), x => x));
+    private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new() { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     private void ApplyOwnedFilter<T>(ModelBuilder b) where T : class, IResellerOwned
     {
