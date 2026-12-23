@@ -1,0 +1,44 @@
+import type { ReactNode } from 'react'
+import { Link, Route, Routes, useLocation } from 'react-router'
+import { Layout } from '@/components/app/layout'
+import { Button } from '@/components/ui/button'
+import { useMe } from '@/lib/hooks'
+import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage } from '@/pages/auth'
+import { HomePage } from '@/pages/home'
+import { ResellerFormPage, ResellersPage } from '@/pages/resellers'
+import { RolesPage } from '@/pages/roles'
+import { UsersPage } from '@/pages/users'
+
+const Empty = ({ text }: { text: string }) => (
+  <div className="grid justify-items-center gap-4 py-24 text-center">
+    <p className="text-lg">{text}</p>
+    <Button asChild variant="outline"><Link to="/">Ana sayfaya dön</Link></Button>
+  </div>
+)
+
+export default function App() {
+  const { pathname } = useLocation()
+  const { data: me, error, isPending, refetch } = useMe()
+  if (pathname === '/sifre-belirle') return <Routes><Route path="/sifre-belirle" element={<ResetPage />} /><Route path="*" element={null} /></Routes>
+  if (error) return <div className="grid min-h-svh place-content-center gap-4 p-6 text-center"><p>{error.message}</p><Button onClick={() => refetch()}>Tekrar dene</Button></div>
+  if (isPending) return null
+  if (!me) return <Routes><Route path="/sifremi-unuttum" element={<ForgotPage />} /><Route path="*" element={<LoginPage />} /></Routes>
+  if (me.mustChangePassword && !me.isActing) return <ChangePasswordPage me={me} forced />
+
+  const guard = (permission: string, page: ReactNode) => (me.permissions.includes(permission) ? page : <Empty text="Bu sayfa için yetkiniz yok." />)
+  return (
+    <Routes>
+      <Route path="/sifre-degistir" element={<ChangePasswordPage me={me} />} />
+      <Route element={<Layout me={me} />}>
+        <Route index element={<HomePage me={me} />} />
+        <Route path="/bayiler" element={guard('resellers.view', <ResellersPage />)} />
+        <Route path="/bayiler/yeni" element={guard('resellers.create', <ResellerFormPage />)} />
+        <Route path="/bayiler/:id" element={guard('resellers.update', <ResellerFormPage />)} />
+        <Route path="/kullanicilar" element={guard('users.view', <UsersPage />)} />
+        <Route path="/roller" element={guard('roles.view', <RolesPage />)} />
+        <Route path="/bayi-bilgileri" element={guard('profile.view', <ResellerFormPage own />)} />
+        <Route path="*" element={<Empty text="Sayfa bulunamadı." />} />
+      </Route>
+    </Routes>
+  )
+}

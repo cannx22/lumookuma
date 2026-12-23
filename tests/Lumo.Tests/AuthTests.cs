@@ -1,0 +1,233 @@
+using System.Net;
+using System.Net.Http.Json;
+using Lumo.Core.Common;
+using Lumo.Core.Identity;
+
+namespace Lumo.Tests;
+
+public class AuthTests(Rig rig) : IClassFixture<Rig>
+{
+    private static object Login(string email, string password) => new { email, password };
+
+    [Fact]
+    public async Task Oturumsuz_ve_basliksiz_istek_reddedilir()
+    {
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "GET", "users");
+        var admin = await rig.AdminAsync();
+        var r = await admin.Http.PostAsJsonAsync("/api/v1/auth/logout", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        await admin.GetAsync("auth/me");
+        await admin.PostAsync("auth/logout");
+        await admin.FailsAsync(HttpStatusCode.Unauthorized, "GET", "auth/me");
+    }
+
+    [Fact]
+    public async Task Bes_hatali_denemede_hesap_sureli_kilitlenir()
+    {
+        var r = await rig.ResellerAsync();
+        for (var i = 0; i < 5; i++) await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", Login(r.Email, "Yanlis-Sifre1"));
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", Login(r.Email, Rig.Password));
+        rig.Clock.Advance(TimeSpan.FromMinutes(16));
+        await rig.Anonymous().LoginAsync(r.Email, Rig.Password);
+    }
+
+    [Fact]
+    public async Task Gecici_sifreyle_yalniz_sifre_degistirilebilir()
+    {
+        var created = await (await rig.AdminAsync()).PostAsync("resellers", Rig.ResellerBody());
+        var c = await rig.Anonymous().LoginAsync(created["adminEmail"]!.GetValue<string>(), created["temporaryPassword"]!.GetValue<string>());
+        var err = await c.FailsAsync(HttpStatusCode.Forbidden, "GET", "users");
+        Assert.Equal("password_change_required", err["code"]!.GetValue<string>());
+        await c.FailsAsync(HttpStatusCode.BadRequest, "POST", "auth/change-password", new { currentPassword = "Yanlis-Sifre1", newPassword = Rig.Password });
+        await c.ChangePasswordAsync(created["temporaryPassword"]!.GetValue<string>(), Rig.Password);
+        await c.GetAsync("users");
+    }
+
+    [Fact]
+    public async Task Sifre_degisince_diger_oturumlar_kapanir()
+    {
+        var r = await rig.ResellerAsync();
+        var second = await rig.Anonymous().LoginAsync(r.Email, Rig.Password);
+        await second.ChangePasswordAsync(Rig.Password, "Baska-Sifre9");
+        await second.GetAsync("auth/me");
+        await r.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "auth/me");
+    }
+
+    [Fact]
+    public async Task Sifre_yenileme_baglantisi_tek_kullanimliktir()
+    {
+        var r = await rig.ResellerAsync();
+        rig.Clock.Advance(TimeSpan.FromMinutes(3));
+        await rig.Anonymous().PostAsync("auth/forgot-password", new { email = r.Email });
+        await rig.Anonymous().PostAsync("auth/forgot-password", new { email = "olmayan@bayi.test" });
+        Assert.DoesNotContain(rig.Email.Sent, x => x.To == "olmayan@bayi.test");
+        var token = rig.Email.TokenFor(r.Email);
+        await rig.Anonymous().PostAsync("auth/reset-password", new { token, newPassword = "Sifirlandi-1" });
+        await r.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "auth/me");
+        await rig.Anonymous().LoginAsync(r.Email, "Sifirlandi-1");
+        await rig.Anonymous().FailsAsync(HttpStatusCode.UnprocessableEntity, "POST", "auth/reset-password", new { token, newPassword = "Sifirlandi-2" });
+    }
+
+    [Fact]
+    public async Task Bearer_anahtari_mobil_icin_calisir()
+    {
+        var c = rig.Anonymous();
+        var login = await c.SendAsync("POST", "auth/login", Login(Rig.AdminEmail, Rig.Password));
+        var cookie = login.Headers.GetValues("Set-Cookie").Single();
+        Assert.Contains("httponly", cookie);
+        Assert.Contains("samesite=strict", cookie);
+        Assert.Contains("secure", cookie);
+        var bare = rig.CreateClient(new() { HandleCookies = false });
+        bare.DefaultRequestHeaders.Authorization = new("Bearer", cookie.Split('=')[1].Split(';')[0]);
+        Assert.Equal(HttpStatusCode.OK, (await bare.GetAsync("/api/v1/auth/me")).StatusCode);
+    }
+}
+
+public class UserAndRoleTests(Rig rig) : IClassFixture<Rig>
+{
+    [Fact]
+    public async Task Yetki_degisikligi_aninda_gecerli_olur()
+    {
+        var r = await rig.ResellerAsync();
+        var role = await r.Client.RoleAsync("Personel", Permissions.UsersView);
+        var u = await r.Client.UserAsync(role);
+        await u.Client.GetAsync("users");
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "GET", "roles");
+        await r.Client.PutAsync($"roles/{role}", new { name = "Personel", permissions = new[] { Permissions.RolesView } });
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "GET", "users");
+        await u.Client.GetAsync("roles");
+        await r.Client.PutAsync($"users/{u.Id}", new { fullName = "Test Kullanıcı", email = u.Email, roleId = role, isActive = false });
+        await u.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "roles");
+    }
+
+    [Fact]
+    public async Task Kimse_kendinden_yetkili_rolu_veremez_veya_yonetemez()
+    {
+        var r = await rig.ResellerAsync();
+        var admins = (await r.Client.GetAsync("roles")).AsArray().Single(x => x!["isSystem"]!.GetValue<bool>())!["id"]!.GetValue<Guid>();
+        var ownerId = (await r.Client.GetAsync("auth/me"))["id"]!.GetValue<Guid>();
+        var hr = await r.Client.RoleAsync("İK", Permissions.UsersView, Permissions.UsersCreate, Permissions.UsersUpdate, Permissions.UsersDelete, Permissions.UsersSetPassword, Permissions.RolesView, Permissions.RolesCreate, Permissions.RolesUpdate);
+        var u = await r.Client.UserAsync(hr);
+
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "POST", "users", new { fullName = "Yeni Kişi", email = "yeni1@bayi.test", roleId = admins });
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "PUT", $"users/{ownerId}/password", new { password = "Ele-Gecti1" });
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "DELETE", $"users/{ownerId}");
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "POST", "roles", new { name = "Süper", permissions = new[] { Permissions.ProfileUpdate } });
+        await u.Client.FailsAsync(HttpStatusCode.Forbidden, "PUT", $"roles/{hr}", new { name = "İK", permissions = new[] { Permissions.RolesDelete } });
+        await u.Client.FailsAsync(HttpStatusCode.UnprocessableEntity, "DELETE", $"users/{u.Id}");
+        // Sistem yöneticisine özel yetki bayi rolüne eklenemez.
+        await r.Client.FailsAsync(HttpStatusCode.BadRequest, "POST", "roles", new { name = "Kaçak", permissions = new[] { Permissions.ResellersView } });
+        await r.Client.FailsAsync(HttpStatusCode.UnprocessableEntity, "DELETE", $"roles/{admins}");
+        await r.Client.FailsAsync(HttpStatusCode.Conflict, "DELETE", $"roles/{hr}");
+        await r.Client.DeleteAsync($"users/{u.Id}");
+        await u.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "auth/me");
+        await r.Client.DeleteAsync($"roles/{hr}");
+    }
+
+    [Fact]
+    public async Task Ayni_eposta_iki_kez_kullanilamaz_ama_silinen_kullanilabilir()
+    {
+        var a = await rig.ResellerAsync();
+        var b = await rig.ResellerAsync();
+        var role = await b.Client.RoleAsync("Personel", Permissions.UsersView);
+        var body = new { fullName = "Kopya Kişi", email = a.Email.ToUpperInvariant(), roleId = role, isActive = true };
+        var err = await b.Client.FailsAsync(HttpStatusCode.BadRequest, "POST", "users", body);
+        Assert.NotNull(err["fields"]!["email"]);
+        await (await rig.AdminAsync()).DeleteAsync($"resellers/{a.Id}");
+        await b.Client.PostAsync("users", body);
+    }
+
+    [Fact]
+    public async Task Turkce_harfle_arama_calisir()
+    {
+        var r = await rig.ResellerAsync();
+        var role = await r.Client.RoleAsync("Personel");
+        await r.Client.PostAsync("users", new { fullName = "Işıl ŞİŞLİGİL", email = "isil@bayi.test", roleId = role });
+        foreach (var term in new[] { "şişli", "SISLI", "ışıl", "IŞIL" })
+            Assert.Equal(1, (await r.Client.GetAsync($"users?search={Uri.EscapeDataString(term)}"))["total"]!.GetValue<int>());
+    }
+}
+
+public class ResellerTests(Rig rig) : IClassFixture<Rig>
+{
+    [Fact]
+    public async Task Gizli_bilgiler_sifreli_saklanir_ve_asla_donmez()
+    {
+        const string secret = "cok-gizli-smtp";
+        object Smtp(string host, string? password) => new { host, port = 587, userName = "u", password, useSsl = true, fromAddress = "a@b.test" };
+        var body = Rig.ResellerBody();
+        body["smtp"] = System.Text.Json.JsonSerializer.SerializeToNode(Smtp("smtp.a.test", secret));
+        var admin = await rig.AdminAsync();
+        var id = (await admin.PostAsync("resellers", body))["id"]!.GetValue<Guid>();
+        var dto = await admin.GetAsync($"resellers/{id}");
+        Assert.True(dto["smtp"]!["hasPassword"]!.GetValue<bool>());
+        Assert.DoesNotContain(secret, dto.ToJsonString());
+        var cipher = await rig.DbAsync(s => s.UseAll(), async db => (await db.Resellers.FindAsync(id))!.Smtp.PasswordCipher!);
+        Assert.DoesNotContain(secret, cipher);
+        Assert.Equal(secret, new SecretBox(new string('t', 40)).Decrypt(cipher));
+
+        body["smtp"] = System.Text.Json.JsonSerializer.SerializeToNode(Smtp("smtp.a.test", ""));
+        await admin.PutAsync($"resellers/{id}", body);
+        Assert.True((await admin.GetAsync($"resellers/{id}"))["smtp"]!["hasPassword"]!.GetValue<bool>());
+        body["smtp"] = System.Text.Json.JsonSerializer.SerializeToNode(Smtp("saldirgan.test", ""));
+        await admin.PutAsync($"resellers/{id}", body);
+        Assert.False((await admin.GetAsync($"resellers/{id}"))["smtp"]!["hasPassword"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Bayi_kendi_bilgisini_degistirir_ama_adini_ve_durumunu_degistiremez()
+    {
+        var r = await rig.ResellerAsync("Değişmez Bayi");
+        var body = Rig.ResellerBody("Başka Ad");
+        body["isActive"] = false;
+        body["address"] = "Yeni adres 5";
+        await r.Client.PutAsync("profile", body);
+        var p = await r.Client.GetAsync("profile");
+        Assert.Equal("Değişmez Bayi", p["name"]!.GetValue<string>());
+        Assert.True(p["isActive"]!.GetValue<bool>());
+        Assert.Equal("Yeni adres 5", p["address"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Pasif_bayi_giremez()
+    {
+        var r = await rig.ResellerAsync("Pasif Bayi");
+        var body = Rig.ResellerBody("Pasif Bayi");
+        body["isActive"] = false;
+        await (await rig.AdminAsync()).PutAsync($"resellers/{r.Id}", body);
+        await r.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "users");
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Forbidden, "POST", "auth/login", new { email = r.Email, password = Rig.Password });
+    }
+
+    [Fact]
+    public async Task Gecersiz_bilgi_alan_alan_bildirilir_ve_dongu_engellenir()
+    {
+        var admin = await rig.AdminAsync();
+        var body = Rig.ResellerBody();
+        body["districtId"] = 1757; // Adana ilçesi, il 34
+        body["contactEmail"] = "gecersiz";
+        body["name"] = " ";
+        var err = await admin.FailsAsync(HttpStatusCode.BadRequest, "POST", "resellers", body);
+        foreach (var f in new[] { "districtId", "contactEmail", "name" }) Assert.NotNull(err["fields"]![f]);
+
+        var a = await rig.ResellerAsync("Döngü A");
+        await rig.ResellerAsync("Döngü B", x => x["parentId"] = a.Id);
+        var b = (await admin.GetAsync("resellers?search=dongu b"))["items"]![0]!["id"]!.GetValue<Guid>();
+        var update = Rig.ResellerBody("Döngü A");
+        update["parentId"] = b;
+        Assert.NotNull((await admin.FailsAsync(HttpStatusCode.BadRequest, "PUT", $"resellers/{a.Id}", update))["fields"]!["parentId"]);
+        await admin.FailsAsync(HttpStatusCode.Conflict, "DELETE", $"resellers/{a.Id}");
+    }
+
+    [Fact]
+    public async Task Logo_yalniz_gercek_gorsel_olabilir()
+    {
+        var r = await rig.ResellerAsync();
+        await r.Client.FailsAsync(HttpStatusCode.UnprocessableEntity, "PUT", "profile/logo", new StringContent("<svg onload=alert(1)>"));
+        await r.Client.PutAsync("profile/logo", new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]));
+        var logo = await r.Client.SendAsync("GET", "profile/logo");
+        Assert.Equal("image/png", logo.Content.Headers.ContentType!.MediaType);
+        await r.Client.DeleteAsync("profile/logo");
+        await r.Client.FailsAsync(HttpStatusCode.NotFound, "GET", "profile/logo");
+    }
+}

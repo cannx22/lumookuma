@@ -1,0 +1,20 @@
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+node_modules/
+dist/
+.local/
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+TestResults/
+*.log
+# Gerçek müşteri / modem verisi asla depoya girmez
+ornek-veri/
+eski-proje/
+*.bak
+*.dump

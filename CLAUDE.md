@@ -1,0 +1,59 @@
+# Lumo Okuma
+
+Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp faturalandıran çok bayili sistem. Eski FNFMeterStats projesinin aynı iş mantığıyla, hataları giderilmiş yeniden yazımı.
+
+**Eski proje yalnızca referanstır:** değiştirme, buraya kopyalama, git'e ekleme. İçindeki şifreleri kullanma veya yazdırma, uzak veritabanına bağlanma.
+
+## Mimari
+- `src/Lumo.Core`: varlıklar, iş kuralları, EF Core. Arayüzden bağımsız.
+- `src/Lumo.Api`: `/api/v1` uçları, oturum, erişim kuralları; üretimde arayüzü de sunar.
+- `web`: React + TypeScript + shadcn/ui (Türkçe, mobil uyumlu). Yalnızca API'yi kullanır.
+- `tests/Lumo.Tests`: gerçek PostgreSQL üzerinde testler. `web/e2e`: tarayıcı testleri.
+- Gelecek: `Lumo.Billing` (saf hesaplama), `Lumo.Gateway` (TCP 1071), PDF servisi (Gotenberg).
+
+## Komutlar
+- `scripts/dev-db.sh start|stop|status`, `dotnet test`, `scripts/e2e.sh`
+- Migration: `dotnet ef migrations add Ad --project src/Lumo.Core --startup-project src/Lumo.Api -o Data/Migrations`
+
+## Değişmez kurallar
+- **Bayi izolasyonu:** bayiye ait her varlık `IResellerOwned` olur; `AppDb` filtreyi ve yazma korumasını kendisi ekler. Kapsam varsayılan olarak kapalıdır. `IgnoreQueryFilters` yalnızca `AuthService`'te ve gerekçesi yorumda yazılı istisnalarda kullanılır. `ExecuteUpdate/Delete` yazma korumasından geçmez, sorgusu filtreli olmalıdır.
+- Her uç nokta `.Require(yetki)`, `.AnyUser()` veya `.AllowAnonymous()` taşır; test bunu denetler.
+- `UserKind` açıkça saklanır. "Bayisi yoksa yöneticidir" çıkarımı yapılmaz (eski sistemdeki açık).
+- Kimse kendisinde olmayan yetkiyi veremez, kendinden yetkili kişiyi yönetemez.
+- İlişkiler değişmeyen iç ID ile kurulur; IMEI, sayaç no, daire no ile asla.
+- **Hesaplama mantığı kullanıcı onayı olmadan değişmez.** Onaylı düzeltmeler aşağıdadır.
+- Gizli değerler git'e girmez. Eski `docs` JSON'larında isim/telefon alanları vardır; test verisi olacaksa önce anonimleştir.
+
+## Alınan kararlar
+- Sitedeki her blok bina sınırında 1 bina sayılır.
+- Abonelik bitince 7 gün ek süre, sonra salt okunur: okuma durur, eski faturalar görülür.
+- Dönem mantığı eski projedeki gibi: yaz, kış, devir. "Yan dönem" ayrı bir özellik değildir.
+- Eski veri taşınmaz. İl/ilçe gömülüdür. Aylık bölge oranları (RegionRates) eski depoda yoktu; elle girilebilir olmalı.
+- Üst bayi alt bayinin verisini göremez; bayi ekleme ve hesaba geçme yalnızca sistem yöneticisindedir.
+- Modemi bayi kendi kaydeder, yönetici hepsini görür. IMEI sistem genelinde benzersiz, 15 hane + Luhn kontrollü.
+- "Sayaç no düzeltme" ile "sayaç değişimi" ayrı işlemlerdir; değişimde eski ve yeni sayacın tüketimi toplanır.
+- Site döneminde gaz tutarı bina başına, tek ekrandan girilir; ya tüm binaların dönemi oluşur ya hiçbiri.
+
+### Eski hesaplama/fatura hatalarında onaylı davranış
+1. Sayaca özel manipülasyon oranı yüzde olarak uygulanır (eskiden 100 kat etkiliydi: `/100` eksikti).
+2. "Bina ortalaması/en düşük" seçili sayaç değerin üstünde tüketince hesaplama çökmez.
+3. A5 faturada sıcak su "Şebeke" ve "Isıtma" tutarları doğru satırda.
+4. Site toplu dönemi çalışır ve bölünmez (tek işlem).
+5. Termal fişte tüm gider satırları doğru alanlardan gelir.
+6. Gaz birim fiyatı: "Faturalanan" elle girilen fiyatı kullanır ve alanı gösterir; "Hesaplanan" fiyatı tutar/tüketimden çıkarır ve alanı gizler. Sunucu hesabı aynıdır, ters olan ekrandı.
+7. Sıfıra bölme yerine anlaşılır hata.
+8. KDV ve kuruş yuvarlaması eklenmez (eskisi gibi).
+9. Yalnızca binanın son döneminin onayı geri alınabilir.
+
+Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
+
+## Aşamalar
+- [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon
+- [ ] 2. Hesaplama motoru ve eski/yeni karşılaştırma testleri
+- [ ] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
+- [ ] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
+- [ ] 5. Dönem, site faturalandırma, PDF, Excel
+- [ ] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
+- [ ] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi
+
+Her aşama sonunda: testler geçer, bu dosya güncellenir, commit atılır, kullanıcı onayı beklenir. Test edilemeyenler açıkça söylenir.
