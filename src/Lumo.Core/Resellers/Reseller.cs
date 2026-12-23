@@ -24,6 +24,7 @@ public class Reseller : Entity, ISoftDelete, ISearchable
     public required string ContactPhone { get; set; }
     public SmtpSettings Smtp { get; set; } = new();
     public SmsSettings Sms { get; set; } = new();
+    public ResellerPackage Package { get; set; } = new();
     public byte[]? Logo { get; set; }
     public string? LogoContentType { get; set; }
     public DateTime? DeletedAt { get; set; }

@@ -1,25 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-
-const adminEmail = 'admin@e2e.test'
-const password = 'Kalici-Sifre1'
-const shots = '../.local/ekran'
-
-async function login(page: Page, email: string, pass: string) {
-  await page.goto('/')
-  await page.getByLabel('E-posta').fill(email)
-  await page.getByLabel('Şifre', { exact: true }).fill(pass)
-  await page.getByRole('button', { name: 'Giriş yap' }).click()
-}
-
-async function menu(page: Page, name: string, mobile: boolean) {
-  if (mobile) await page.getByRole('button', { name: 'Menü' }).click()
-  await page.getByRole('link', { name, exact: true }).click()
-}
-
-async function choose(page: Page, label: string, option: string) {
-  await page.getByLabel(label, { exact: true }).click()
-  await page.getByRole('option', { name: option, exact: true }).click()
-}
+import { expect, test } from '@playwright/test'
+import { adminEmail, choose, login, menu, password, shots } from './yardimci'
 
 test('bayi, rol ve kullanıcı baştan sona yönetilir', async ({ page, browser, isMobile }, info) => {
   const errors: string[] = []

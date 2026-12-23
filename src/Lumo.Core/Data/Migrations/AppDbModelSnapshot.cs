@@ -22,6 +22,9 @@ namespace Lumo.Core.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence<int>("subscriber_nos")
+                .StartsAt(1000001L);
+
             modelBuilder.Entity("Lumo.Core.Identity.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -300,6 +303,599 @@ namespace Lumo.Core.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Lumo.Core.Metering.Meter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BuildingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("building_id");
+
+                    b.Property<double>("CarriedUsage")
+                        .HasColumnType("double precision")
+                        .HasColumnName("carried_usage");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<decimal?>("ExemptAmount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("exempt_amount");
+
+                    b.Property<double?>("FirstIndex")
+                        .HasColumnType("double precision")
+                        .HasColumnName("first_index");
+
+                    b.Property<DateTime?>("FirstReadingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_reading_at");
+
+                    b.Property<Guid>("FlatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("flat_id");
+
+                    b.Property<double?>("FlowTemp")
+                        .HasColumnType("double precision")
+                        .HasColumnName("flow_temp");
+
+                    b.Property<DateOnly?>("InstalledOn")
+                        .HasColumnType("date")
+                        .HasColumnName("installed_on");
+
+                    b.Property<bool>("IsDefective")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_defective");
+
+                    b.Property<bool>("IsExempt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_exempt");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<double?>("LastIndex")
+                        .HasColumnType("double precision")
+                        .HasColumnName("last_index");
+
+                    b.Property<int?>("ManipulationRate")
+                        .HasColumnType("integer")
+                        .HasColumnName("manipulation_rate");
+
+                    b.Property<string>("Manufacturer")
+                        .HasColumnType("text")
+                        .HasColumnName("manufacturer");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("integer")
+                        .HasColumnName("method");
+
+                    b.Property<int?>("ModelVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("model_version");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Problem")
+                        .HasColumnType("text")
+                        .HasColumnName("problem");
+
+                    b.Property<Guid?>("ReachedByModemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reached_by_modem_id");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<double?>("ReturnTemp")
+                        .HasColumnType("double precision")
+                        .HasColumnName("return_temp");
+
+                    b.Property<int?>("Room")
+                        .HasColumnType("integer")
+                        .HasColumnName("room");
+
+                    b.Property<int>("Sharing")
+                        .HasColumnType("integer")
+                        .HasColumnName("sharing");
+
+                    b.Property<bool>("SharingIsPersistent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sharing_is_persistent");
+
+                    b.Property<DateTime?>("TermFirstReadingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("term_first_reading_at");
+
+                    b.Property<DateTime?>("TermLastReadingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("term_last_reading_at");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<bool?>("UseFcb")
+                        .HasColumnType("boolean")
+                        .HasColumnName("use_fcb");
+
+                    b.Property<double?>("VolumeFlow")
+                        .HasColumnType("double precision")
+                        .HasColumnName("volume_flow");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meters");
+
+                    b.HasIndex("FlatId")
+                        .HasDatabaseName("ix_meters_flat_id");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_meters_reseller_id");
+
+                    b.HasIndex("BuildingId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meters_building_id_number")
+                        .HasFilter("deleted_at is null");
+
+                    b.ToTable("meters", (string)null);
+                });
+
+            modelBuilder.Entity("Lumo.Core.Metering.MeterReplacement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("MeterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meter_id");
+
+                    b.Property<double>("NewFirstIndex")
+                        .HasColumnType("double precision")
+                        .HasColumnName("new_first_index");
+
+                    b.Property<string>("NewNumber")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("new_number");
+
+                    b.Property<double?>("OldFirstIndex")
+                        .HasColumnType("double precision")
+                        .HasColumnName("old_first_index");
+
+                    b.Property<double>("OldLastIndex")
+                        .HasColumnType("double precision")
+                        .HasColumnName("old_last_index");
+
+                    b.Property<string>("OldNumber")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("old_number");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meter_replacements");
+
+                    b.HasIndex("MeterId")
+                        .HasDatabaseName("ix_meter_replacements_meter_id");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_meter_replacements_reseller_id");
+
+                    b.ToTable("meter_replacements", (string)null);
+                });
+
+            modelBuilder.Entity("Lumo.Core.Metering.Reading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<double?>("FlowTemp")
+                        .HasColumnType("double precision")
+                        .HasColumnName("flow_temp");
+
+                    b.Property<double>("Index")
+                        .HasColumnType("double precision")
+                        .HasColumnName("index");
+
+                    b.Property<Guid>("MeterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meter_id");
+
+                    b.Property<string>("MeterNumber")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("meter_number");
+
+                    b.Property<Guid?>("ModemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modem_id");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<double?>("ReturnTemp")
+                        .HasColumnType("double precision")
+                        .HasColumnName("return_temp");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer")
+                        .HasColumnName("source");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<double?>("VolumeFlow")
+                        .HasColumnType("double precision")
+                        .HasColumnName("volume_flow");
+
+                    b.HasKey("Id")
+                        .HasName("pk_readings");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_readings_reseller_id");
+
+                    b.HasIndex("MeterId", "At")
+                        .HasDatabaseName("ix_readings_meter_id_at");
+
+                    b.ToTable("readings", (string)null);
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Building", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
+                    b.Property<int>("CityId")
+                        .HasColumnType("integer")
+                        .HasColumnName("city_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DistrictId")
+                        .HasColumnType("integer")
+                        .HasColumnName("district_id");
+
+                    b.Property<decimal>("GasUnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("gas_unit_price");
+
+                    b.Property<int>("InvoiceDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("invoice_day");
+
+                    b.Property<int>("LowerCalorificValue")
+                        .HasColumnType("integer")
+                        .HasColumnName("lower_calorific_value");
+
+                    b.Property<int>("ManipulationRate")
+                        .HasColumnType("integer")
+                        .HasColumnName("manipulation_rate");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name")
+                        .UseCollation("tr-x-icu");
+
+                    b.Property<int?>("ReadingEveryDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("reading_every_days");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<bool>("ResetViaNetworkLayer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reset_via_network_layer");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("search_text");
+
+                    b.Property<decimal>("ServiceFee")
+                        .HasColumnType("numeric")
+                        .HasColumnName("service_fee");
+
+                    b.Property<int>("SharedRate")
+                        .HasColumnType("integer")
+                        .HasColumnName("shared_rate");
+
+                    b.Property<Guid?>("SiteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("site_id");
+
+                    b.Property<int>("WaterTemperature")
+                        .HasColumnType("integer")
+                        .HasColumnName("water_temperature");
+
+                    b.Property<decimal>("WaterUnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("water_unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_buildings");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_buildings_reseller_id");
+
+                    b.HasIndex("SiteId")
+                        .HasDatabaseName("ix_buildings_site_id");
+
+                    b.HasIndex("ResellerId", "SiteId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_buildings_reseller_id_site_id_name")
+                        .HasFilter("deleted_at is null");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ResellerId", "SiteId", "Name"), false);
+
+                    b.ToTable("buildings", (string)null);
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Flat", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BuildingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("building_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailConsent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_consent");
+
+                    b.Property<string>("Facade")
+                        .HasColumnType("text")
+                        .HasColumnName("facade");
+
+                    b.Property<int?>("Floor")
+                        .HasColumnType("integer")
+                        .HasColumnName("floor");
+
+                    b.Property<float>("FloorArea")
+                        .HasColumnType("real")
+                        .HasColumnName("floor_area");
+
+                    b.Property<bool>("IsIncludedInShared")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_included_in_shared");
+
+                    b.Property<bool>("IsManager")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_manager");
+
+                    b.Property<bool>("IsServiceFeeExempt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_service_fee_exempt");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<string>("OccupantName")
+                        .HasColumnType("text")
+                        .HasColumnName("occupant_name");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text")
+                        .HasColumnName("phone");
+
+                    b.Property<bool>("PhoneConsent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("phone_consent");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("search_text");
+
+                    b.Property<string>("SortKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sort_key");
+
+                    b.Property<int>("SubscriberNo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("subscriber_no")
+                        .HasDefaultValueSql("nextval('subscriber_nos')");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_flats");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_flats_reseller_id");
+
+                    b.HasIndex("SubscriberNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_flats_subscriber_no");
+
+                    b.HasIndex("BuildingId", "SortKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_flats_building_id_sort_key")
+                        .HasFilter("deleted_at is null");
+
+                    b.ToTable("flats", (string)null);
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Site", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
+                    b.Property<int>("CityId")
+                        .HasColumnType("integer")
+                        .HasColumnName("city_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("DistrictId")
+                        .HasColumnType("integer")
+                        .HasColumnName("district_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name")
+                        .UseCollation("tr-x-icu");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("search_text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sites");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_sites_reseller_id");
+
+                    b.HasIndex("ResellerId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sites_reseller_id_name")
+                        .HasFilter("deleted_at is null");
+
+                    b.ToTable("sites", (string)null);
+                });
+
+            modelBuilder.Entity("Lumo.Core.Resellers.PackageChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("BuildingLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("building_limit");
+
+                    b.Property<Guid?>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
+
+                    b.Property<int?>("MeterLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("meter_limit");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("ResellerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reseller_id");
+
+                    b.Property<DateOnly?>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.HasKey("Id")
+                        .HasName("pk_package_changes");
+
+                    b.HasIndex("ResellerId")
+                        .HasDatabaseName("ix_package_changes_reseller_id");
+
+                    b.ToTable("package_changes", (string)null);
+                });
+
             modelBuilder.Entity("Lumo.Core.Resellers.Reseller", b =>
                 {
                     b.Property<Guid>("Id")
@@ -469,6 +1065,123 @@ namespace Lumo.Core.Data.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("Lumo.Core.Metering.Meter", b =>
+                {
+                    b.HasOne("Lumo.Core.Properties.Building", null)
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meters_buildings_building_id");
+
+                    b.HasOne("Lumo.Core.Properties.Flat", "Flat")
+                        .WithMany("Meters")
+                        .HasForeignKey("FlatId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meters_flats_flat_id");
+
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meters_resellers_reseller_id");
+
+                    b.Navigation("Flat");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Metering.MeterReplacement", b =>
+                {
+                    b.HasOne("Lumo.Core.Metering.Meter", null)
+                        .WithMany()
+                        .HasForeignKey("MeterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meter_replacements_meters_meter_id");
+
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meter_replacements_resellers_reseller_id");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Metering.Reading", b =>
+                {
+                    b.HasOne("Lumo.Core.Metering.Meter", null)
+                        .WithMany()
+                        .HasForeignKey("MeterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_readings_meters_meter_id");
+
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_readings_resellers_reseller_id");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Building", b =>
+                {
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_buildings_resellers_reseller_id");
+
+                    b.HasOne("Lumo.Core.Properties.Site", "Site")
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_buildings_sites_site_id");
+
+                    b.Navigation("Site");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Flat", b =>
+                {
+                    b.HasOne("Lumo.Core.Properties.Building", "Building")
+                        .WithMany("Flats")
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_flats_buildings_building_id");
+
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_flats_resellers_reseller_id");
+
+                    b.Navigation("Building");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Site", b =>
+                {
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sites_resellers_reseller_id");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Resellers.PackageChange", b =>
+                {
+                    b.HasOne("Lumo.Core.Resellers.Reseller", null)
+                        .WithMany()
+                        .HasForeignKey("ResellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_package_changes_resellers_reseller_id");
+                });
+
             modelBuilder.Entity("Lumo.Core.Resellers.Reseller", b =>
                 {
                     b.HasOne("Lumo.Core.Resellers.Reseller", "Parent")
@@ -476,6 +1189,37 @@ namespace Lumo.Core.Data.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_resellers_resellers_parent_id");
+
+                    b.OwnsOne("Lumo.Core.Resellers.ResellerPackage", "Package", b1 =>
+                        {
+                            b1.Property<Guid>("ResellerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int?>("BuildingLimit")
+                                .HasColumnType("integer")
+                                .HasColumnName("package_building_limit");
+
+                            b1.Property<DateOnly?>("EndsOn")
+                                .HasColumnType("date")
+                                .HasColumnName("package_ends_on");
+
+                            b1.Property<int?>("MeterLimit")
+                                .HasColumnType("integer")
+                                .HasColumnName("package_meter_limit");
+
+                            b1.Property<DateOnly?>("StartsOn")
+                                .HasColumnType("date")
+                                .HasColumnName("package_starts_on");
+
+                            b1.HasKey("ResellerId");
+
+                            b1.ToTable("resellers");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ResellerId")
+                                .HasConstraintName("fk_resellers_resellers_id");
+                        });
 
                     b.OwnsOne("Lumo.Core.Resellers.SmsSettings", "Sms", b1 =>
                         {
@@ -543,6 +1287,9 @@ namespace Lumo.Core.Data.Migrations
                                 .HasConstraintName("fk_resellers_resellers_id");
                         });
 
+                    b.Navigation("Package")
+                        .IsRequired();
+
                     b.Navigation("Parent");
 
                     b.Navigation("Sms")
@@ -555,6 +1302,16 @@ namespace Lumo.Core.Data.Migrations
             modelBuilder.Entity("Lumo.Core.Identity.Role", b =>
                 {
                     b.Navigation("Permissions");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Building", b =>
+                {
+                    b.Navigation("Flats");
+                });
+
+            modelBuilder.Entity("Lumo.Core.Properties.Flat", b =>
+                {
+                    b.Navigation("Meters");
                 });
 #pragma warning restore 612, 618
         }

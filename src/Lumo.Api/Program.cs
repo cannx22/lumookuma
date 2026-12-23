@@ -6,6 +6,7 @@ using Lumo.Core.Common;
 using Lumo.Core.Data;
 using Lumo.Core.Email;
 using Lumo.Core.Identity;
+using Lumo.Core.Properties;
 using Lumo.Core.Resellers;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -35,6 +36,10 @@ services.AddScoped<AuthService>();
 services.AddScoped<UserService>();
 services.AddScoped<RoleService>();
 services.AddScoped<ResellerService>();
+services.AddScoped<PackageService>();
+services.AddScoped<PropertyService>();
+services.AddScoped<FlatService>();
+services.AddScoped<RecordCloser>();
 
 services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
 services.AddAuthentication(SessionAuthentication.SchemeName).AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, null);
@@ -81,6 +86,7 @@ app.MapGet("/health", async (AppDb db, CancellationToken ct) => await db.Databas
 var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapManagement();
+api.MapProperties();
 app.Map("/api/{**rest}", IResult () => throw AppException.NotFound("Adres")).AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 

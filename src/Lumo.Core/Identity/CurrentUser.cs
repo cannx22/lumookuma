@@ -20,6 +20,8 @@ public sealed class CurrentUser
     public bool IsActing { get; private set; }
     public IReadOnlySet<string> Permissions { get; private set; } = new HashSet<string>();
 
+    public Guid RequireReseller() => ResellerId ?? throw AppException.Rule("no_reseller", "Bu işlem için önce bir bayi hesabına geçin.");
+
     public bool Has(string permission) => Permissions.Contains(permission);
 
     public void Set(Session s, IReadOnlySet<string> permissions, bool fullAccess, Guid? resellerId, string? resellerName, bool acting)

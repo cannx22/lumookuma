@@ -1,5 +1,6 @@
 using Lumo.Core.Common;
 using Lumo.Core.Identity;
+using Lumo.Core.Resellers;
 
 namespace Lumo.Api.Auth;
 
@@ -27,6 +28,10 @@ public static class AccessExtensions
         if (user.MustChangePassword && !user.IsActing && !rule.AllowPasswordChangePending)
             throw new AppException(403, "password_change_required", "Devam etmek için önce şifrenizi değiştirin.");
         if (rule.Permission is not null && !user.Has(rule.Permission)) throw AppException.Forbidden();
+        // Süresi biten bayi eski verisini görür ama değiştiremez. Şifre değiştirme ve çıkış gibi hesap işlemleri açık kalır.
+        if (user.ResellerId is { } reseller && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && !ctx.Request.Path.StartsWithSegments("/api/v1/auth")
+            && await ctx.RequestServices.GetRequiredService<PackageService>().IsReadOnlyAsync(reseller, ctx.RequestAborted))
+            throw new AppException(403, "subscription_expired", "Aboneliğiniz geçerli değil. Kayıtlarınızı görebilirsiniz, değişiklik için aboneliğin yenilenmesi gerekir.");
         await next();
     });
 }

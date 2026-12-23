@@ -24,6 +24,9 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - `UserKind` açıkça saklanır. "Bayisi yoksa yöneticidir" çıkarımı yapılmaz (eski sistemdeki açık).
 - Kimse kendisinde olmayan yetkiyi veremez, kendinden yetkili kişiyi yönetemez.
 - İlişkiler değişmeyen iç ID ile kurulur; IMEI, sayaç no, daire no ile asla.
+- Bina, daire, sayaç silmenin tek yolu `RecordCloser`'dır; açık işleri de kapatır. Geçmiş okuma ve faturalar silinmez.
+- Paket sınırı (`PackageService.RequireRoomAsync`) açık işlem içinde, bayi satırı kilitlenerek denetlenir. Abonelik salt-okunur kuralı `UseAccessRules` içindedir.
+- Sayaç düzenleme isteği endeks değiştirmez; endeks yalnızca `/meters/{id}/index` ve okuma ile değişir.
 - **Hesaplama mantığı kullanıcı onayı olmadan değişmez.** Onaylı düzeltmeler aşağıdadır.
 - Gizli değerler git'e girmez. Eski `docs` JSON'larında isim/telefon alanları vardır; test verisi olacaksa önce anonimleştir.
 
@@ -31,6 +34,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Sitedeki her blok bina sınırında 1 bina sayılır.
 - Abonelik bitince 7 gün ek süre, sonra salt okunur: okuma durur, eski faturalar görülür.
 - Dönem mantığı eski projedeki gibi: yaz, kış, devir. "Yan dönem" ayrı bir özellik değildir.
+- Eski sistemdeki "protokol 1" (M-Bus) sayaçlar hiçbir zaman modemden okunmuyordu; yeni sistemde "Elle" okunan sayaçtır. Yalnızca "protokol 2" modemle okunur.
 - Eski veri taşınmaz. İl/ilçe gömülüdür. Aylık bölge oranları (RegionRates) eski depoda yoktu; elle girilebilir olmalı.
 - Üst bayi alt bayinin verisini göremez; bayi ekleme ve hesaba geçme yalnızca sistem yöneticisindedir.
 - Modemi bayi kendi kaydeder, yönetici hepsini görür. IMEI sistem genelinde benzersiz, 15 hane + Luhn kontrollü.
@@ -59,10 +63,10 @@ Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 ## Aşamalar
 - [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon
 - [x] 2. Hesaplama motoru ve eski/yeni karşılaştırma testleri
-- [ ] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
+- [x] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
 - [ ] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
 - [ ] 5. Dönem, site faturalandırma, PDF, Excel
 - [ ] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
 - [ ] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi
 
-Her aşama sonunda: testler geçer, bu dosya güncellenir, commit atılır, kullanıcı onayı beklenir. Test edilemeyenler açıkça söylenir.
+Her aşama sonunda: testler geçer, bu dosya güncellenir, commit atılır. Kullanıcı 23.12.2026'da kalan aşamaların onay beklenmeden art arda yapılmasını istedi; hesaplama mantığını değiştirmek yine onay ister. Test edilemeyenler açıkça söylenir.

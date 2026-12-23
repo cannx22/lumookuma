@@ -12,6 +12,10 @@ public static class Permissions
         UsersDelete = "users.delete", UsersSetPassword = "users.set-password";
     public const string RolesView = "roles.view", RolesCreate = "roles.create", RolesUpdate = "roles.update", RolesDelete = "roles.delete";
 
+    public const string BuildingsView = "buildings.view", BuildingsCreate = "buildings.create", BuildingsUpdate = "buildings.update", BuildingsDelete = "buildings.delete";
+    public const string FlatsCreate = "flats.create", FlatsUpdate = "flats.update", FlatsDelete = "flats.delete";
+    public const string MetersCreate = "meters.create", MetersUpdate = "meters.update", MetersDelete = "meters.delete", MetersSetIndex = "meters.set-index";
+
     public static readonly IReadOnlyList<PermissionInfo> All =
     [
         new(ResellersView, "Bayiler", "Bayileri görme", true),
@@ -19,6 +23,17 @@ public static class Permissions
         new(ResellersUpdate, "Bayiler", "Bayi düzenleme", true),
         new(ResellersDelete, "Bayiler", "Bayi silme", true),
         new(ResellersSwitch, "Bayiler", "Bayi hesabına geçme", true),
+        new(BuildingsView, "Binalar", "Bina, daire ve sayaçları görme"),
+        new(BuildingsCreate, "Binalar", "Bina ve site ekleme"),
+        new(BuildingsUpdate, "Binalar", "Bina ve site düzenleme"),
+        new(BuildingsDelete, "Binalar", "Bina ve site silme"),
+        new(FlatsCreate, "Daireler", "Daire ekleme"),
+        new(FlatsUpdate, "Daireler", "Daire düzenleme"),
+        new(FlatsDelete, "Daireler", "Daire silme"),
+        new(MetersCreate, "Sayaçlar", "Sayaç ekleme"),
+        new(MetersUpdate, "Sayaçlar", "Sayaç düzenleme, değiştirme ve paylaşım tipi"),
+        new(MetersSetIndex, "Sayaçlar", "Elle endeks girme"),
+        new(MetersDelete, "Sayaçlar", "Sayaç silme"),
         new(ProfileView, "Bayi bilgileri", "Kendi bayi bilgilerini görme"),
         new(ProfileUpdate, "Bayi bilgileri", "Kendi bayi bilgilerini düzenleme"),
         new(UsersView, "Kullanıcılar", "Kullanıcıları görme"),
@@ -33,6 +48,7 @@ public static class Permissions
     ];
 
     public static readonly IReadOnlySet<string> ForReseller = All.Where(x => !x.AdminOnly).Select(x => x.Name).ToHashSet();
-    /// <summary>Bayi hesabına geçmemiş sistem yöneticisi: kendi bayisi olmadığı için profil yetkileri yoktur.</summary>
-    public static readonly IReadOnlySet<string> ForAdmin = All.Where(x => !x.Name.StartsWith("profile.")).Select(x => x.Name).ToHashSet();
+    /// <summary>Bayi hesabına geçmemiş sistem yöneticisi. Bayinin işini ancak o bayinin hesabına geçince yapar.</summary>
+    private static readonly string[] AdminAreas = ["resellers.", "users.", "roles."];
+    public static readonly IReadOnlySet<string> ForAdmin = All.Where(x => AdminAreas.Any(a => x.Name.StartsWith(a))).Select(x => x.Name).ToHashSet();
 }

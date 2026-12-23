@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using Lumo.Core.Common;
 using Lumo.Core.Identity;
+using Lumo.Core.Metering;
+using Lumo.Core.Properties;
 using Lumo.Core.Resellers;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +22,12 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Reseller> Resellers => Set<Reseller>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Site> Sites => Set<Site>();
+    public DbSet<Building> Buildings => Set<Building>();
+    public DbSet<Flat> Flats => Set<Flat>();
+    public DbSet<Meter> Meters => Set<Meter>();
+    public DbSet<Reading> Readings => Set<Reading>();
+    public DbSet<MeterReplacement> MeterReplacements => Set<MeterReplacement>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -62,6 +70,8 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
             e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
             e.OwnsOne(x => x.Smtp);
             e.OwnsOne(x => x.Sms);
+            e.OwnsOne(x => x.Package);
+            e.Navigation(x => x.Package).IsRequired();
             e.Navigation(x => x.Smtp).IsRequired();
             e.Navigation(x => x.Sms).IsRequired();
             e.HasQueryFilter(x => x.DeletedAt == null && (ScopeAll || x.Id == ScopeResellerId));
@@ -71,6 +81,40 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
             e.HasIndex(x => new { x.ResellerId, x.CreatedAt });
             e.HasQueryFilter(x => ScopeAll || x.ResellerId == ScopeResellerId && ScopeResellerId != null);
         });
+
+        b.Entity<PackageChange>().ToTable("package_changes");
+        b.Entity<Site>(e =>
+        {
+            e.Property(x => x.Name).UseCollation(Turkish);
+            e.HasIndex(x => new { x.ResellerId, x.Name }).IsUnique().HasFilter("deleted_at is null");
+        });
+        b.Entity<Building>(e =>
+        {
+            e.Property(x => x.Name).UseCollation(Turkish);
+            e.HasIndex(x => new { x.ResellerId, x.SiteId, x.Name }).IsUnique().AreNullsDistinct(false).HasFilter("deleted_at is null");
+            e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.HasSequence<int>("subscriber_nos").StartsAt(1_000_001);
+        b.Entity<Flat>(e =>
+        {
+            e.Property(x => x.SubscriberNo).HasDefaultValueSql("nextval('subscriber_nos')");
+            e.HasIndex(x => x.SubscriberNo).IsUnique();
+            e.HasIndex(x => new { x.BuildingId, x.SortKey }).IsUnique().HasFilter("deleted_at is null");
+            e.HasOne(x => x.Building).WithMany(x => x.Flats).HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<Meter>(e =>
+        {
+            e.Ignore(x => x.Usage);
+            e.HasIndex(x => new { x.BuildingId, x.Number }).IsUnique().HasFilter("deleted_at is null");
+            e.HasOne(x => x.Flat).WithMany(x => x.Meters).HasForeignKey(x => x.FlatId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Building>().WithMany().HasForeignKey(x => x.BuildingId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<Reading>(e =>
+        {
+            e.HasIndex(x => new { x.MeterId, x.At });
+            e.HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<MeterReplacement>().HasOne<Meter>().WithMany().HasForeignKey(x => x.MeterId).OnDelete(DeleteBehavior.Restrict);
 
         foreach (var type in b.Model.GetEntityTypes().Where(t => typeof(IResellerOwned).IsAssignableFrom(t.ClrType)).ToList())
             typeof(AppDb).GetMethod(nameof(ApplyOwnedFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!

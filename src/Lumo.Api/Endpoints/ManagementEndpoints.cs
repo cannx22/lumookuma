@@ -35,6 +35,10 @@ public static class ManagementEndpoints
         resellers.MapPut("/{id:guid}/logo", (Guid id, HttpRequest r, ResellerService s, CancellationToken ct) => SetLogoAsync(id, r, s, ct)).Require(Permissions.ResellersUpdate);
         resellers.MapDelete("/{id:guid}/logo", async (Guid id, ResellerService s, CancellationToken ct) => { await s.SetLogoAsync(id, null, ct); return Results.NoContent(); }).Require(Permissions.ResellersUpdate);
 
+        resellers.MapGet("/{id:guid}/package", (Guid id, PackageService s, CancellationToken ct) => s.GetAsync(id, ct)).Require(Permissions.ResellersView);
+        resellers.MapPut("/{id:guid}/package", async (Guid id, SavePackage r, PackageService s, CancellationToken ct) => { await s.SaveAsync(id, r, ct); return Results.NoContent(); }).Require(Permissions.ResellersUpdate);
+        api.MapGet("/package", (CurrentUser u, PackageService s, CancellationToken ct) => s.GetAsync(u.RequireReseller(), ct)).AnyUser();
+
         var profile = api.MapGroup("/profile");
         profile.MapGet("/", (ResellerService s, CancellationToken ct) => s.GetOwnAsync(ct)).Require(Permissions.ProfileView);
         profile.MapPut("/", async (SaveProfile r, ResellerService s, CancellationToken ct) => { await s.UpdateOwnAsync(r, ct); return Results.NoContent(); }).Require(Permissions.ProfileUpdate);

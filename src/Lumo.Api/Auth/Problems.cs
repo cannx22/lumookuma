@@ -17,6 +17,10 @@ public static class Problems
     {
         ["ix_users_email"] = ("email", "Bu e-posta adresi kullanılamaz."),
         ["ix_roles_reseller_id_name"] = ("name", "Bu isimde bir rol zaten var."),
+        ["ix_sites_reseller_id_name"] = ("name", "Bu isimde bir siteniz zaten var."),
+        ["ix_buildings_reseller_id_site_id_name"] = ("name", "Bu isimde bir bina zaten var."),
+        ["ix_flats_building_id_sort_key"] = ("number", "Bu binada aynı numaralı bir daire var."),
+        ["ix_meters_building_id_number"] = ("number", "Bu numara binadaki başka bir sayaçta kayıtlı."),
         ["ix_resellers_name"] = ("name", "Bu isimde bir bayi zaten var."),
     };
 

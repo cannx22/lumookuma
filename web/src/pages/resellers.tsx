@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, LogIn, MoreHorizontal, Pencil, Plus, Trash2, Upload } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, LogIn, MoreHorizontal, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ActiveBadge, ConfirmDialog, CredentialsDialog, DataList, PageHeader, SearchBox } from '@/components/app/common'
+import { ActiveBadge, ConfirmDialog, CredentialsDialog, DataList, PageHeader, SearchBox, Section } from '@/components/app/common'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { accountTypes, api, resellerTypes, type Paged, type Reseller, type ResellerListItem } from '@/lib/api'
+import { PackageDialog } from './package'
 import { useCan, useCities, useDebounced, useSubmit } from '@/lib/hooks'
 
 export function ResellersPage() {
@@ -22,6 +23,7 @@ export function ResellersPage() {
   const [page, setPage] = useState(1)
   const term = useDebounced(search)
   const [deleting, setDeleting] = useState<ResellerListItem | null>(null)
+  const [packaging, setPackaging] = useState<ResellerListItem | null>(null)
   const { busy, run } = useSubmit(['resellers'])
   const { data, error } = useQuery({
     queryKey: ['resellers', term, cityId, page],
@@ -50,10 +52,12 @@ export function ResellersPage() {
             <DropdownMenuContent align="end" className="w-48">
               {can('resellers.switch') && <DropdownMenuItem onSelect={() => run(() => api('POST', 'auth/switch-reseller', { resellerId: r.id }), async () => { navigate('/'); await qc.resetQueries() })}><LogIn />Bayi hesabına geç</DropdownMenuItem>}
               {can('resellers.update') && <DropdownMenuItem onSelect={() => navigate(`/bayiler/${r.id}`)}><Pencil />Düzenle</DropdownMenuItem>}
+              {can('resellers.update') && <DropdownMenuItem onSelect={() => setPackaging(r)}><Package />Paket ve abonelik</DropdownMenuItem>}
               {can('resellers.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Sil</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         )} />
+      {packaging && <PackageDialog reseller={packaging} onClose={() => setPackaging(null)} />}
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} busy={busy} title="Bayi silinsin mi?" confirm="Bayiyi sil"
         description={<><strong>{deleting?.name}</strong> ve {deleting?.userCount} kullanıcısı bir daha giriş yapamaz.</>}
         onConfirm={() => run(() => api('DELETE', `resellers/${deleting!.id}`), () => setDeleting(null), 'Bayi silindi.')} />
@@ -63,15 +67,6 @@ export function ResellersPage() {
 
 function CityFilter({ value, onChange, cities }: { value: string; onChange: (v: string) => void; cities: { id: number; name: string }[] }) {
   return <SelectField label="İl" className="[&>label]:sr-only sm:w-48" value={value} onChange={onChange} emptyLabel="Tüm iller" options={cities.map((c) => ({ value: String(c.id), label: c.name }))} />
-}
-
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-4 rounded-2xl border bg-card p-5 lg:grid-cols-[15rem_1fr] lg:gap-8">
-      <div><h2 className="font-medium">{title}</h2>{description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}</div>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </section>
-  )
 }
 
 export function ResellerFormPage({ own = false }: { own?: boolean }) {

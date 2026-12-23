@@ -4,7 +4,9 @@ import { Layout } from '@/components/app/layout'
 import { Button } from '@/components/ui/button'
 import { useMe } from '@/lib/hooks'
 import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage } from '@/pages/auth'
+import { BuildingPage } from '@/pages/building'
 import { HomePage } from '@/pages/home'
+import { BuildingFormPage, PropertiesPage, SiteFormPage, SitePage } from '@/pages/properties'
 import { ResellerFormPage, ResellersPage } from '@/pages/resellers'
 import { RolesPage } from '@/pages/roles'
 import { UsersPage } from '@/pages/users'
@@ -31,6 +33,13 @@ export default function App() {
       <Route path="/sifre-degistir" element={<ChangePasswordPage me={me} />} />
       <Route element={<Layout me={me} />}>
         <Route index element={<HomePage me={me} />} />
+        <Route path="/binalar" element={guard('buildings.view', <PropertiesPage />)} />
+        <Route path="/binalar/yeni" element={guard('buildings.create', <BuildingFormPage />)} />
+        <Route path="/binalar/:id" element={guard('buildings.view', <BuildingPage />)} />
+        <Route path="/binalar/:id/duzenle" element={guard('buildings.update', <BuildingFormPage />)} />
+        <Route path="/siteler/yeni" element={guard('buildings.create', <SiteFormPage />)} />
+        <Route path="/siteler/:id" element={guard('buildings.view', <SitePage />)} />
+        <Route path="/siteler/:id/duzenle" element={guard('buildings.update', <SiteFormPage />)} />
         <Route path="/bayiler" element={guard('resellers.view', <ResellersPage />)} />
         <Route path="/bayiler/yeni" element={guard('resellers.create', <ResellerFormPage />)} />
         <Route path="/bayiler/:id" element={guard('resellers.update', <ResellerFormPage />)} />

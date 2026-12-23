@@ -1,21 +1,29 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Building2, ChevronsUpDown, KeyRound, LayoutDashboard, LogOut, ShieldCheck, Store, Undo2, Users } from 'lucide-react'
+import { Building2, ChevronsUpDown, IdCard, KeyRound, LayoutDashboard, LogOut, ShieldCheck, Store, Undo2, Users } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { api, type Me } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
+import { subscriptionText, usePackage } from '@/pages/package'
 
-const groups = [
-  { label: null, items: [{ to: '/', label: 'Ana sayfa', icon: LayoutDashboard, permission: null }] },
+type NavItem = { to: string; also?: string; label: string; icon: typeof Users; permission: string | null }
+const groups: { label: string | null; items: NavItem[] }[] = [
+  {
+    label: null,
+    items: [
+      { to: '/', label: 'Ana sayfa', icon: LayoutDashboard, permission: null },
+      { to: '/binalar', also: '/siteler', label: 'Binalar', icon: Building2, permission: 'buildings.view' },
+    ],
+  },
   {
     label: 'Yönetim',
     items: [
       { to: '/bayiler', label: 'Bayiler', icon: Store, permission: 'resellers.view' },
       { to: '/kullanicilar', label: 'Kullanıcılar', icon: Users, permission: 'users.view' },
       { to: '/roller', label: 'Roller', icon: ShieldCheck, permission: 'roles.view' },
-      { to: '/bayi-bilgileri', label: 'Bayi bilgileri', icon: Building2, permission: 'profile.view' },
+      { to: '/bayi-bilgileri', label: 'Bayi bilgileri', icon: IdCard, permission: 'profile.view' },
     ],
   },
 ]
@@ -43,7 +51,7 @@ function Nav({ me }: { me: Me }) {
             <SidebarGroupContent>
               <SidebarMenu className="gap-1">
                 {items.map((x) => {
-                  const active = x.to === '/' ? pathname === '/' : pathname.startsWith(x.to)
+                  const active = x.to === '/' ? pathname === '/' : pathname.startsWith(x.to) || (!!x.also && pathname.startsWith(x.also))
                   return (
                     <SidebarMenuItem key={x.to}>
                       <SidebarMenuButton asChild isActive={active} className="h-10 px-3 [&>svg]:data-[active=true]:text-sidebar-primary">
@@ -59,6 +67,13 @@ function Nav({ me }: { me: Me }) {
       })}
     </SidebarContent>
   )
+}
+
+function SubscriptionBanner() {
+  const { data } = usePackage()
+  const text = data && subscriptionText(data)
+  if (!text) return null
+  return <p role="status" className={`px-4 py-2 text-sm sm:px-8 ${data.state === 'endingSoon' ? 'bg-amber-100 text-amber-950' : 'bg-red-100 text-red-950'}`}>{text}</p>
 }
 
 export function Layout({ me }: { me: Me }) {
@@ -100,6 +115,7 @@ export function Layout({ me }: { me: Me }) {
             <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api('DELETE', 'auth/switch-reseller'), reset)}><Undo2 />Yönetici hesabına dön</Button>
           </div>
         )}
+        {me.resellerId && <SubscriptionBanner />}
         <header className="flex items-center gap-2 border-b bg-card px-3 py-2 md:hidden"><SidebarTrigger aria-label="Menü" className="size-10" /><Logo /></header>
         <div className="mx-auto grid w-full max-w-6xl content-start gap-6 p-4 sm:p-8"><Outlet /></div>
       </SidebarInset>

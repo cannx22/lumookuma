@@ -86,6 +86,8 @@ public sealed class ResellerService(AppDb db, CurrentUser current, AuthService a
         var reseller = await FindAsync(id, ct);
         if (await db.Resellers.AnyAsync(x => x.ParentId == id, ct))
             throw AppException.Conflict("has_children", "Bu bayiye bağlı alt bayiler var. Önce onları başka bir bayiye bağlayın.");
+        if (await db.Buildings.CountAsync(x => x.ResellerId == id, ct) is > 0 and var buildings)
+            throw AppException.Conflict("has_buildings", $"Bu bayinin {buildings} binası var. Bayi silinirse okumalar durur; önce binaları silin veya bayiyi pasif yapın.");
         var now = DateTime.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         (reseller.DeletedAt, reseller.IsActive) = (now, false);

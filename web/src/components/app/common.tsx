@@ -41,6 +41,36 @@ export function ActiveBadge({ active }: { active: boolean }) {
 
 export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string }
 
+/** Yükleniyor, hata ve boş durumlarının tek görünümü. */
+export function States({ error, loading, empty, children }: { error?: Error | null; loading?: boolean; empty?: ReactNode; children: ReactNode }) {
+  const qc = useQueryClient()
+  if (error)
+    return (
+      <div className="grid justify-items-center gap-3 rounded-xl border bg-card p-10 text-center">
+        <TriangleAlert className="size-6 text-destructive" />
+        <p>{error.message}</p>
+        <Button variant="outline" onClick={() => qc.refetchQueries({ type: 'active' })}>Tekrar dene</Button>
+      </div>
+    )
+  if (loading) return <div className="grid gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
+  if (empty) return <div className="rounded-xl border border-dashed bg-card p-10 text-center text-muted-foreground">{empty}</div>
+  return children
+}
+
+export function Pager({ total, page, pageSize = 25, onPage }: { total?: number; page: number; pageSize?: number; onPage: (p: number) => void }) {
+  const pages = Math.ceil((total ?? 0) / pageSize)
+  if (pages <= 1) return null
+  return (
+    <div className="flex items-center justify-between text-sm text-muted-foreground">
+      <span>{total} kayıt, sayfa {page} / {pages}</span>
+      <div className="flex gap-2">
+        <Button variant="outline" size="icon" aria-label="Önceki sayfa" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronLeft /></Button>
+        <Button variant="outline" size="icon" aria-label="Sonraki sayfa" disabled={page >= pages} onClick={() => onPage(page + 1)}><ChevronRight /></Button>
+      </div>
+    </div>
+  )
+}
+
 /** Masaüstünde tablo, telefonda kart. İlk sütun kartın başlığıdır. */
 export function DataList<T extends { id: string }>({ rows, columns, actions, error, empty, total, page, pageSize = 25, onPage }: {
   rows: T[] | undefined
@@ -53,19 +83,8 @@ export function DataList<T extends { id: string }>({ rows, columns, actions, err
   pageSize?: number
   onPage?: (p: number) => void
 }) {
-  const qc = useQueryClient()
-  if (error)
-    return (
-      <div className="grid justify-items-center gap-3 rounded-xl border bg-card p-10 text-center">
-        <TriangleAlert className="size-6 text-destructive" />
-        <p>{error.message}</p>
-        <Button variant="outline" onClick={() => qc.refetchQueries({ type: 'active' })}>Tekrar dene</Button>
-      </div>
-    )
-  if (!rows) return <div className="grid gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
-  if (rows.length === 0) return <div className="rounded-xl border border-dashed bg-card p-10 text-center text-muted-foreground">{empty}</div>
+  if (error || !rows || rows.length === 0) return <States error={error} loading={!rows} empty={empty}>{null}</States>
   const [first, ...rest] = columns
-  const pages = total && onPage ? Math.ceil(total / pageSize) : 1
   return (
     <div className="grid gap-3">
       <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
@@ -104,15 +123,7 @@ export function DataList<T extends { id: string }>({ rows, columns, actions, err
           </li>
         ))}
       </ul>
-      {pages > 1 && page && onPage && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>{total} kayıt, sayfa {page} / {pages}</span>
-          <div className="flex gap-2">
-            <Button variant="outline" size="icon" aria-label="Önceki sayfa" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronLeft /></Button>
-            <Button variant="outline" size="icon" aria-label="Sonraki sayfa" disabled={page >= pages} onClick={() => onPage(page + 1)}><ChevronRight /></Button>
-          </div>
-        </div>
-      )}
+      {page && onPage && <Pager total={total} page={page} pageSize={pageSize} onPage={onPage} />}
     </div>
   )
 }
@@ -171,5 +182,14 @@ export function CredentialsDialog({ value, onClose }: { value: { email: string; 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-4 rounded-2xl border bg-card p-5 lg:grid-cols-[15rem_1fr] lg:gap-8">
+      <div><h2 className="font-medium">{title}</h2>{description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}</div>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </section>
   )
 }

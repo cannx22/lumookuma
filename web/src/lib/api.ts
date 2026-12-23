@@ -100,3 +100,98 @@ export type Reseller = {
 
 export const resellerTypes: Record<ResellerType, string> = { distributor: 'Distribütör', main: 'Ana bayi', sub: 'Alt bayi' }
 export const accountTypes = { soleProprietorship: 'Şahıs şirketi', limitedCompany: 'Limited / anonim şirket' } as const
+
+export type Package = {
+  buildings: number
+  buildingLimit: number | null
+  meters: number
+  meterLimit: number | null
+  startsOn: string | null
+  endsOn: string | null
+  state: 'active' | 'endingSoon' | 'grace' | 'expired' | 'notStarted'
+  daysLeft: number | null
+  readOnlyFrom: string | null
+}
+
+export type Block = { id: string; name: string; flatCount: number; meterCount: number; problemCount: number }
+export type Property = Block & { isSite: boolean; cityId: number; districtId: number | null; blocks: Block[] }
+export type Site = { id: string; name: string; cityId: number; districtId: number | null; address: string | null; blocks: Block[] }
+export type Building = {
+  id: string
+  siteId: string | null
+  siteName: string | null
+  name: string
+  cityId: number
+  districtId: number | null
+  address: string | null
+  lowerCalorificValue: number
+  waterTemperature: number
+  gasUnitPrice: number
+  waterUnitPrice: number
+  serviceFee: number
+  manipulationRate: number
+  sharedRate: number
+  invoiceDay: number
+  readingEveryDays: number | null
+  resetViaNetworkLayer: boolean
+  flatCount: number
+  meterCount: number
+}
+
+export type MeterType = 'calorimeter' | 'hotWater' | 'coldWater' | 'electric' | 'heatShare'
+export type Sharing = 'none' | 'buildingAverage' | 'buildingHighest' | 'buildingLowest'
+export type Meter = {
+  id: string
+  number: string
+  type: MeterType
+  method: 'manual' | 'modem'
+  room: string | null
+  installedOn: string | null
+  firstIndex: number | null
+  lastIndex: number | null
+  carriedUsage: number
+  usage: number | null
+  termFirstReadingAt: string | null
+  termLastReadingAt: string | null
+  lastAttemptAt: string | null
+  isDefective: boolean
+  problem: string | null
+  flowTemp: number | null
+  returnTemp: number | null
+  volumeFlow: number | null
+  manufacturer: string | null
+  sharing: Sharing
+  manipulationRate: number | null
+  sharingIsPersistent: boolean
+  isExempt: boolean
+  exemptAmount: number | null
+}
+export type Flat = {
+  id: string
+  subscriberNo: number
+  number: string
+  type: 'flat' | 'shop' | 'caretaker'
+  floorArea: number
+  floor: number | null
+  facade: string | null
+  occupantName: string | null
+  phone: string | null
+  email: string | null
+  phoneConsent: boolean
+  emailConsent: boolean
+  isManager: boolean
+  isIncludedInShared: boolean
+  isServiceFeeExempt: boolean
+  meters: Meter[]
+}
+export type Reading = { at: string; meterNumber: string; index: number; source: 'modem' | 'manual' | 'excel' | 'replacement'; flowTemp: number | null; returnTemp: number | null; volumeFlow: number | null }
+
+export const meterTypes: Record<MeterType, string> = { calorimeter: 'Kalorimetre', hotWater: 'Sıcak su', coldWater: 'Soğuk su', electric: 'Elektrik', heatShare: 'Isı pay ölçer' }
+export const flatTypes = { flat: 'Daire', shop: 'Dükkan', caretaker: 'Kapıcı dairesi' } as const
+export const sharings: Record<Sharing, string> = { none: 'Kendi okuması', buildingAverage: 'Bina ortalaması', buildingHighest: 'Binadaki en yüksek', buildingLowest: 'Binadaki en düşük' }
+export const readingSources = { modem: 'Modem', manual: 'Elle', excel: 'Excel', replacement: 'Sayaç değişimi' } as const
+export const rooms = {
+  livingRoom: 'Oturma odası', lounge: 'Salon', kitchen: 'Mutfak', hallway: 'Antre', kidsRoom1: 'Çocuk odası 1', kidsRoom2: 'Çocuk odası 2',
+  bathroom1: 'Banyo 1', bathroom2: 'Banyo 2', dressingRoom: 'Giyinme odası', bedroom: 'Yatak odası', studyRoom: 'Çalışma odası',
+} as const
+export const options = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }))
