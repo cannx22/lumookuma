@@ -49,6 +49,7 @@ services.AddScoped<TermService>();
 services.AddScoped<ExtraCostService>();
 services.AddScoped<MeterSheetService>();
 services.AddScoped<DocumentService>();
+services.AddScoped<MonitorService>();
 
 services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
 services.AddAuthentication(SessionAuthentication.SchemeName).AddScheme<AuthenticationSchemeOptions, SessionAuthentication>(SessionAuthentication.SchemeName, null);
@@ -99,6 +100,7 @@ api.MapProperties();
 api.MapModems();
 api.MapTerms();
 api.MapDocuments();
+api.MapMonitor();
 app.Map("/api/{**rest}", IResult () => throw AppException.NotFound("Adres")).AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 

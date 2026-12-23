@@ -6,6 +6,7 @@ import { useMe } from '@/lib/hooks'
 import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage } from '@/pages/auth'
 import { BuildingPage } from '@/pages/building'
 import { HomePage } from '@/pages/home'
+import { LogsPage, ProblemsPage, ReportsPage } from '@/pages/monitor'
 import { ModemsPage } from '@/pages/modems'
 import { BuildingFormPage, PropertiesPage, SiteFormPage, SitePage } from '@/pages/properties'
 import { ResellerFormPage, ResellersPage } from '@/pages/resellers'
@@ -46,6 +47,9 @@ export default function App() {
         <Route path="/donemler" element={guard('terms.view', <TermsPage />)} />
         <Route path="/donemler/yeni" element={guard('terms.create', <TermFormPage />)} />
         <Route path="/donemler/:id" element={guard('terms.view', <TermPage />)} />
+        <Route path="/sorunlu-sayaclar" element={guard('buildings.view', <ProblemsPage />)} />
+        <Route path="/raporlar" element={guard('reports.view', <ReportsPage />)} />
+        <Route path="/kayitlar" element={me.permissions.includes('events.view') || me.permissions.includes('audit.view') ? <LogsPage /> : <Empty text="Bu sayfa için yetkiniz yok." />} />
         <Route path="/bayiler" element={guard('resellers.view', <ResellersPage />)} />
         <Route path="/bayiler/yeni" element={guard('resellers.create', <ResellerFormPage />)} />
         <Route path="/bayiler/:id" element={guard('resellers.update', <ResellerFormPage />)} />

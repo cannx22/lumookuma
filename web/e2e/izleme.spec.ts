@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test'
+import { adminEmail, api, login, menu, newReseller, overflow, password, shots, watchErrors } from './yardimci'
+
+test('ana sayfa, sorunlu sayaçlar, rapor ve kayıtlar', async ({ page, isMobile, browser }, info) => {
+  const errors = watchErrors(page)
+  const shot = (name: string) => page.screenshot({ path: `${shots}/${info.project.name}-${name}.png`, fullPage: true, animations: 'disabled' })
+  await newReseller(page, `i${info.project.name}${Date.now()}`, { buildingLimit: 10, meterLimit: 200 })
+  const id = (await api(page, 'POST', 'buildings', { name: 'Papatya Apartmanı', cityId: 34, lowerCalorificValue: 8250, waterTemperature: 55, invoiceDay: 1, floors: 1, flatsPerFloor: 2, flatArea: 90 })).id
+  const flats = await api(page, 'GET', `buildings/${id}/flats`)
+  for (const [i, f] of flats.entries()) await api(page, 'POST', `flats/${f.id}/meters`, { number: `4100${i}`, type: 'hotWater', method: 'modem', firstIndex: 10, lastIndex: 15 + i })
+  const term = (name: string) => api(page, 'POST', 'terms', { name, type: 'summer', gasPriceType: 'invoiced', buildings: [{ buildingId: id, gasInvoiceAmount: 2000 }], billDate: new Date().toISOString().slice(0, 10), dueDate: '2030-01-01', gasUnitPrice: 12, waterUnitPrice: 40, serviceFee: 20, manipulationRate: 0, sharedRate: 30, waterTemperature: 55, lowerCalorificValue: 8250 })
+  await api(page, 'POST', 'terms/approve', { ids: (await term('Yaz 1')).ids })
+  await api(page, 'PUT', `meters/${(await api(page, 'GET', `buildings/${id}/flats`))[0].meters[0].id}/index`, { index: 20 })
+
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: /Bu dönem okunmayan/ })).toContainText('1')
+  await shot('40-ana-sayfa')
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await page.getByRole('link', { name: /Bu dönem okunmayan/ }).click()
+  await expect(page.getByText('41001').filter({ visible: true })).toBeVisible()
+  await expect(page.getByText('41000')).toHaveCount(0)
+  await shot('41-sorunlu')
+  await menu(page, 'Raporlar', isMobile)
+  await expect(page.getByText('Papatya Apartmanı').filter({ visible: true })).toBeVisible()
+  await shot('42-rapor')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel indir' }).click()])
+  expect(file.suggestedFilename()).toBe('bina-raporu.xlsx')
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await menu(page, 'Olay kayıtları', isMobile)
+  await page.getByRole('tab', { name: 'Kullanıcı işlemleri' }).click()
+  await expect(page.getByText('Dönemi onayladı').filter({ visible: true })).toBeVisible()
+  await shot('43-kayitlar')
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+
+  const admin = await (await browser.newContext({ ...info.project.use })).newPage()
+  const adminErrors = watchErrors(admin)
+  await login(admin, adminEmail, password)
+  await expect(admin.getByRole('heading', { name: 'Bayilerin kullanımı' })).toBeVisible()
+  await expect(admin.getByText('1 / 10').filter({ visible: true }).first()).toBeVisible()
+  await admin.screenshot({ path: `${shots}/${info.project.name}-44-yonetici.png`, fullPage: true, animations: 'disabled' })
+  expect(await overflow(admin)).toBeLessThanOrEqual(0)
+  expect([...errors, ...adminErrors]).toEqual([])
+})

@@ -310,3 +310,36 @@ export async function download(path: string, body?: unknown) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
+
+export type Dashboard = {
+  meters: number
+  defective: number
+  warnings: number
+  unread: number
+  modems: number
+  modemsOnline: number
+  modemsWaiting: number
+  readingsLastDay: number
+  active: { buildingId: string; buildingName: string; siteName: string | null; total: number; done: number; failed: number; currentMeter: string | null; modemOnline: boolean; startedAt: string }[]
+  waitingTermCount: number
+  waitingTerms: { id: string; buildingName: string; siteName: string | null; name: string; invoiceTotal: number; createdAt: string }[]
+}
+export type ProblemKind = 'all' | 'defective' | 'warning' | 'unread'
+export type ProblemMeter = { id: string; number: string; type: MeterType; buildingId: string; buildingName: string; siteName: string | null; flatNumber: string; occupantName: string | null; kind: ProblemKind; problem: string | null; lastAttemptAt: string | null; lastReadingAt: string | null }
+export type DeviceEvent = { id: string; at: string; kind: string; buildingId: string | null; buildingName: string | null; imei: string | null; detail: string | null }
+export type Audit = { id: string; at: string; action: string; userName: string | null; resellerName: string | null; detail: string | null }
+export type BuildingReport = { buildingId: string; buildingName: string; siteName: string | null; terms: number; gasInvoices: number; invoiceTotal: number; heating: number; hotWater: number; coldWater: number }
+export type ResellerReport = { id: string; name: string; cityId: number; buildings: number; buildingLimit: number | null; meters: number; meterLimit: number | null; modems: number; modemsOnline: number; endsOn: string | null; state: Package['state'] }
+
+export const problemKinds = { defective: 'Okunamadı', warning: 'Uyarı var', unread: 'Bu dönem okunmadı' } as const
+export const eventKinds: Record<string, string> = {
+  modemActivated: 'Modem aktif oldu', modemConnected: 'Modem bağlandı', modemDisconnected: 'Modem bağlantısı koptu', modemMoved: 'Modem taşındı',
+  meterFailed: 'Sayaç okunamadı', meterWarning: 'Sayaç uyarısı', readingStarted: 'Okuma başladı', readingCancelled: 'Okuma durduruldu',
+}
+export const auditActions: Record<string, string> = {
+  'building.create': 'Bina ekledi', 'building.update': 'Binayı düzenledi', 'building.delete': 'Binayı sildi', 'site.create': 'Site ekledi', 'site.update': 'Siteyi düzenledi', 'site.delete': 'Siteyi sildi',
+  'flat.delete': 'Daireyi sildi', 'meter.delete': 'Sayacı sildi', 'meter.number': 'Sayaç numarasını düzeltti', 'meter.replace': 'Sayacı değiştirdi', 'meter.first-index': 'İlk endeksi değiştirdi', 'meters.import': "Excel'den aktardı",
+  'modem.delete': 'Modemi sildi', 'modem.imei': 'Modem IMEI değiştirdi', 'cost.delete': 'Gideri sildi', 'term.create': 'Dönem oluşturdu', 'term.approve': 'Dönemi onayladı', 'term.revert': 'Dönem onayını geri aldı', 'term.delete': 'Dönemi sildi',
+  'profile.update': 'Bayi bilgilerini düzenledi', 'reseller.create': 'Bayi ekledi', 'reseller.update': 'Bayiyi düzenledi', 'reseller.delete': 'Bayiyi sildi', 'reseller.logo': 'Logoyu değiştirdi', 'reseller.package': 'Paketi değiştirdi', 'reseller.switch': 'Bayi hesabına geçti',
+  'role.create': 'Rol ekledi', 'role.update': 'Rolü düzenledi', 'role.delete': 'Rolü sildi', 'user.create': 'Kullanıcı ekledi', 'user.update': 'Kullanıcıyı düzenledi', 'user.delete': 'Kullanıcıyı sildi', 'user.set-password': 'Kullanıcıya şifre belirledi',
+}

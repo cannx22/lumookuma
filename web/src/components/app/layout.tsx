@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Building2, ChevronsUpDown, IdCard, KeyRound, LayoutDashboard, LogOut, ReceiptText, Router, ShieldCheck, Store, Undo2, Users } from 'lucide-react'
+import { Building2, ChartColumn, ChevronsUpDown, CircleAlert, IdCard, KeyRound, LayoutDashboard, LogOut, ReceiptText, Router, ScrollText, ShieldCheck, Store, Undo2, Users } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -8,7 +8,7 @@ import { api, type Me } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
 import { subscriptionText, usePackage } from '@/pages/package'
 
-type NavItem = { to: string; also?: string; label: string; icon: typeof Users; permission: string | null }
+type NavItem = { to: string; also?: string; label: string; icon: typeof Users; permission: string | string[] | null }
 const groups: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
@@ -17,6 +17,9 @@ const groups: { label: string | null; items: NavItem[] }[] = [
       { to: '/binalar', also: '/siteler', label: 'Binalar', icon: Building2, permission: 'buildings.view' },
       { to: '/donemler', label: 'Dönemler', icon: ReceiptText, permission: 'terms.view' },
       { to: '/modemler', label: 'Modemler', icon: Router, permission: 'modems.view' },
+      { to: '/sorunlu-sayaclar', label: 'Sorunlu sayaçlar', icon: CircleAlert, permission: 'buildings.view' },
+      { to: '/raporlar', label: 'Raporlar', icon: ChartColumn, permission: 'reports.view' },
+      { to: '/kayitlar', label: 'Olay kayıtları', icon: ScrollText, permission: ['events.view', 'audit.view'] },
     ],
   },
   {
@@ -45,7 +48,7 @@ function Nav({ me }: { me: Me }) {
   return (
     <SidebarContent>
       {groups.map((g, i) => {
-        const items = g.items.filter((x) => !x.permission || me.permissions.includes(x.permission))
+        const items = g.items.filter((x) => !x.permission || [x.permission].flat().some((p) => me.permissions.includes(p)))
         if (items.length === 0) return null
         return (
           <SidebarGroup key={i}>

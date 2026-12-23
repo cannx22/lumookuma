@@ -38,6 +38,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Fatura satırları tek yerden (`InvoiceLines`) üretilir ve toplamları her zaman fatura toplamıdır; ekran, PDF ve fiş aynı satırları kullanır.
 - Excel aktarımı (`MeterSheetService`) önce ön izlenir; hata varsa hiçbir satır işlenmez. Eski tarihli dosya yeni okumayı ezmez.
 - Arayüzde "9.000" dokuz bindir (`parseNumber`).
+- İzleme ve raporlar (`MonitorService`) salt okunurdur; raporlar yalnız onaylı dönemleri toplar. Bayiye sistem yöneticisinin adı gösterilmez.
 - Gizli değerler git'e girmez. Eski `docs` JSON'larında isim/telefon alanları vardır; test verisi olacaksa önce anonimleştir.
 
 ## Alınan kararlar
@@ -45,7 +46,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Abonelik bitince 7 gün ek süre, sonra salt okunur: okuma durur, eski faturalar görülür.
 - Dönem mantığı eski projedeki gibi: yaz, kış, devir. "Yan dönem" ayrı bir özellik değildir.
 - Eski sistemdeki "protokol 1" (M-Bus) sayaçlar hiçbir zaman modemden okunmuyordu; yeni sistemde "Elle" okunan sayaçtır. Yalnızca "protokol 2" modemle okunur.
-- Eski veri taşınmaz. İl/ilçe gömülüdür. Aylık bölge oranları (RegionRates) eski depoda yoktu; elle girilebilir olmalı.
+- Eski veri taşınmaz. İl/ilçe gömülüdür. Aylık bölge oranları (RegionRates) eski depoda boştu; yerine alt ısıl değer ve fiyatlar binada ve dönem ekranında elle girilir, son kullanılan değer önerilir.
 - Üst bayi alt bayinin verisini göremez; bayi ekleme ve hesaba geçme yalnızca sistem yöneticisindedir.
 - Modemi bayi kendi kaydeder, yönetici hepsini görür. IMEI sistem genelinde benzersiz, 15 hane + Luhn kontrollü.
 - "Sayaç no düzeltme" ile "sayaç değişimi" ayrı işlemlerdir; değişimde eski ve yeni sayacın tüketimi toplanır.
@@ -76,7 +77,7 @@ Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 - [x] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
 - [x] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
 - [x] 5. Dönem, site faturalandırma, PDF, Excel
-- [ ] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
+- [x] 6. Ana sayfa, canlı izleme, raporlar, olay kayıtları
 - [ ] 7. Docker/Coolify, TCP 1071, yedekleme, README, son güvenlik testi
 
 Her aşama sonunda: testler geçer, bu dosya güncellenir, commit atılır. Kullanıcı 23.12.2026'da kalan aşamaların onay beklenmeden art arda yapılmasını istedi; hesaplama mantığını değiştirmek yine onay ister. Test edilemeyenler açıkça söylenir.
