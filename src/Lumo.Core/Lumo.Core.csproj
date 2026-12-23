@@ -17,4 +17,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Locations/turkiye.json" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lumo.Billing\Lumo.Billing.csproj" />
+  </ItemGroup>
 </Project>

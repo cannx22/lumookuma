@@ -21,6 +21,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lumo.Api\Lumo.Api.csproj" />
+    <ProjectReference Include="..\..\src\Lumo.Billing\Lumo.Billing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Billing\*.gz" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

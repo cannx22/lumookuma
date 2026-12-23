@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Lumo.Api/Lumo.Api.csproj" />
+    <Project Path="src/Lumo.Billing/Lumo.Billing.csproj" />
     <Project Path="src/Lumo.Core/Lumo.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

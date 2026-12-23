@@ -23,7 +23,7 @@ cd web && npm install && npm run dev   # http://localhost:5173
 
 ```bash
 scripts/dev-db.sh start
-dotnet test                      # iş kuralları, yetki ve bayi izolasyonu (gerçek PostgreSQL)
+dotnet test                      # hesaplama, iş kuralları, yetki ve bayi izolasyonu (gerçek PostgreSQL)
 scripts/e2e.sh                   # tarayıcı testleri: masaüstü ve telefon (Microsoft Edge)
 ```
 

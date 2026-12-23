@@ -6,13 +6,16 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 
 ## Mimari
 - `src/Lumo.Core`: varlıklar, iş kuralları, EF Core. Arayüzden bağımsız.
+- `src/Lumo.Billing`: dönem hesabı. Veritabanı ve arayüz bilmez; `BillingEngine.Calculate(BillingInput)` girdi alır, sonuç verir. Not ve hataları kod olarak döner.
 - `src/Lumo.Api`: `/api/v1` uçları, oturum, erişim kuralları; üretimde arayüzü de sunar.
 - `web`: React + TypeScript + shadcn/ui (Türkçe, mobil uyumlu). Yalnızca API'yi kullanır.
 - `tests/Lumo.Tests`: gerçek PostgreSQL üzerinde testler. `web/e2e`: tarayıcı testleri.
-- Gelecek: `Lumo.Billing` (saf hesaplama), `Lumo.Gateway` (TCP 1071), PDF servisi (Gotenberg).
+- `tools/EskiKarsilastirma`: eski ve yeni hesabı karşılaştıran araç; çözüme dahil değildir, `scripts/compare-old.sh` çalıştırır.
+- Gelecek: `Lumo.Gateway` (TCP 1071), PDF servisi (Gotenberg).
 
 ## Komutlar
 - `scripts/dev-db.sh start|stop|status`, `dotnet test`, `scripts/e2e.sh`
+- `ESKI_PROJE=<eski proje klasörü> scripts/compare-old.sh [adet] [--altin]`: rastgele binaları iki motorda hesaplar, fark varsa hata verir (5000 bina ≈ 1 dk). Eski kodu yalnızca git dışındaki `.local/eski`'ye kopyalar. **`Lumo.Billing` değişince çalıştır.** `--altin`, `dotnet test`'in kullandığı kayıtlı sonuçları yeniler; yalnızca onaylı bir değişiklikten sonra kullan.
 - Migration: `dotnet ef migrations add Ad --project src/Lumo.Core --startup-project src/Lumo.Api -o Data/Migrations`
 
 ## Değişmez kurallar
@@ -45,11 +48,17 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 8. KDV ve kuruş yuvarlaması eklenmez (eskisi gibi).
 9. Yalnızca binanın son döneminin onayı geri alınabilir.
 
+Bilinen ve **korunan** eski davranışlar (değiştirmek için onay gerekir):
+- Seçili dairelerden sayacı olmayanın ek gider payı kimseye faturalanmaz (`UninvoicedExtraCosts`); üstlenecek daire kalmayan muafiyet dağıtılmaz (`UndistributedExemptions`). Dönem ekranı ikisini de uyarı olarak göstermeli.
+- Isınma/su muafiyeti yalnızca "ortak gidere dahil" dairelerde uygulanır.
+- Fatura toplamı eksiye düşerse 0 yazılır.
+- Hesapta float/double/decimal karışımı ve işlem sırası eskisiyle aynıdır; sadeleştirme sonucu kaydırır.
+
 Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 
 ## Aşamalar
 - [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon
-- [ ] 2. Hesaplama motoru ve eski/yeni karşılaştırma testleri
+- [x] 2. Hesaplama motoru ve eski/yeni karşılaştırma testleri
 - [ ] 3. Bina, site, daire, sayaç, bayi paketleri ve abonelik (bayi silmede bina kontrolü dahil)
 - [ ] 4. Modem servisi, süreli okuma işleri, simülatör (IMEI, kayıtsız IMEI, taşıma, ID değişimi, silme, yarıda kalma, yeniden başlama)
 - [ ] 5. Dönem, site faturalandırma, PDF, Excel
