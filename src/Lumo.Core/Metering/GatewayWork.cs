@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lumo.Core.Metering;
 
-public sealed record GatewayWorkOptions(TimeSpan Lease, int TriesPerModem = 3)
+public sealed record GatewayWorkOptions(TimeSpan Lease, int TriesPerModem = 4)
 {
     public static readonly TimeSpan PendingFor = TimeSpan.FromHours(20), KeepFor = TimeSpan.FromDays(90);
 }

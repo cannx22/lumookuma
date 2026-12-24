@@ -330,6 +330,22 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Okunamayan_sayac_digerlerini_bekletmez_tur_sonunda_yeniden_denenir()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var (b, _) = await BuildingAsync(c, "Turlu", "16000001", "16000002", "16000003");
+        var imei = NewImei();
+        await c.PostAsync("modems", ModemBody(imei, b));
+        var silent = M("16000001", 1);
+        silent.Silent = true;
+        // İkinci sayaç yalnızca FCB'siz komutla okunur: ilk turda atlanır, ikinci turda okunur.
+        await using var modem = await ConnectAsync(imei, silent, M("16000002", 2, false), M("16000003", 3));
+        var p = await DoneAsync(c, b);
+        Assert.Equal((2, 1), (p["done"]!.GetValue<int>(), p["failed"]!.GetValue<int>()));
+        Assert.Equal(["16000001", "16000002", "16000003", "16000001", "16000002", "16000001", "16000001"], modem.Asked);
+    }
+
+    [Fact]
     public async Task Modemin_anlasilmayan_yaniti_kullaniciya_gosterilir()
     {
         var c = (await rig.ResellerAsync()).Client;

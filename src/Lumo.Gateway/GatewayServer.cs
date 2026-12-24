@@ -17,7 +17,7 @@ public sealed record GatewayOptions
     /// <summary>İş yokken canlılık işareti gönderme ve yeni iş arama aralığı.</summary>
     public TimeSpan Poll { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan ResponseTimeout { get; init; } = TimeSpan.FromSeconds(30);
-    /// <summary>Bir seçme komutu yanıtsız kalınca diğerini denemeden önceki bekleme.</summary>
+    /// <summary>Sırada başka sayaç yokken aynı sayacı yeniden denemeden önceki bekleme.</summary>
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(10);
     /// <summary>Kayıtsız modem bu süre bağlı tutulur; bu arada kaydedilirse yeniden bağlanmadan aktif olur.</summary>
     public TimeSpan UnknownFor { get; init; } = TimeSpan.FromMinutes(10);

@@ -22,6 +22,7 @@ public sealed class ModemConnection : IAsyncDisposable
     private readonly Channel<string> _lines = Channel.CreateBounded<string>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest });
     private readonly Guid _id = Guid.NewGuid();
     private Task _pump = Task.CompletedTask;
+    private Guid? _lastFailed;
 
     public string Endpoint { get; }
     public Guid? ModemId { get; private set; }
@@ -108,22 +109,15 @@ public sealed class ModemConnection : IAsyncDisposable
 
     private async Task ReadMeterAsync(Guid modemId, MeterTask task)
     {
-        // Sayacın hangi seçme komutunu istediği biliniyorsa önce o denenir. Bilinen komut da başarısız olduysa öteki yeniden denenir.
-        bool[] variants = task.UseFcb switch { null => [true, false], { } known when task.Tries == 0 => [known], { } known => [known, !known] };
-        var problem = "Sayaç yanıt vermedi.";
-        for (var i = 0; i < variants.Length; i++)
-        {
-            if (i > 0) await PauseAsync(_o.RetryDelay);
-            var (telegram, error) = await ExchangeAsync(modemId, MBus.ReadCommand(task.Number, task.ResetViaNetworkLayer, variants[i]), task.Number);
-            if (telegram is not null)
-            {
-                var fcb = variants[i];
-                await _server.WorkAsync(w => w.CompleteAsync(task.JobId, _id, telegram, fcb, _closed.Token));
-                return;
-            }
-            problem = error ?? problem;
-        }
-        await _server.WorkAsync(w => w.FailAsync(task.JobId, _id, problem, _closed.Token));
+        // Her seferinde tek komut denenir; yanıt gelmezse sıradaki sayaca geçilir ve okunamayanlara tur sonunda dönülür.
+        // Tekrarlarda seçme komutunun FCB'li ve FCB'siz hali sırayla denenir. Sayacın istediği komut biliniyorsa ondan başlanır.
+        var fcb = (task.UseFcb ?? true) ^ (task.Tries % 2 == 1);
+        // Sırada başka sayaç kalmadıysa aynı sayaç arka arkaya gelir; hat toparlansın diye beklenir.
+        if (_lastFailed == task.JobId) await PauseAsync(_o.RetryDelay);
+        var (telegram, problem) = await ExchangeAsync(modemId, MBus.ReadCommand(task.Number, task.ResetViaNetworkLayer, fcb), task.Number);
+        _lastFailed = telegram is null ? task.JobId : null;
+        if (telegram is not null) await _server.WorkAsync(w => w.CompleteAsync(task.JobId, _id, telegram, fcb, _closed.Token));
+        else await _server.WorkAsync(w => w.FailAsync(task.JobId, _id, problem ?? "Sayaç yanıt vermedi.", _closed.Token));
     }
 
     private async Task<(MBusTelegram?, string?)> ExchangeAsync(Guid modemId, string command, string number)
