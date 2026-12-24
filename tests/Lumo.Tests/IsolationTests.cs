@@ -106,6 +106,24 @@ public class IsolationTests(Rig rig) : IClassFixture<Rig>
     }
 
     [Fact]
+    public async Task Yonetici_bir_bayiden_digerine_dogrudan_gecer_ve_adlar_bayiler_arasinda_sizmaz()
+    {
+        var (a, b) = (await rig.ResellerAsync(), await rig.ResellerAsync());
+        var admin = await rig.AdminAsync();
+        await admin.PostAsync("auth/switch-reseller", new { resellerId = a.Id });
+        Assert.Contains(b.Id.ToString(), (await admin.GetAsync("auth/resellers")).ToJsonString());
+        await admin.PostAsync("auth/switch-reseller", new { resellerId = b.Id });
+        Assert.Equal(b.Email, (await admin.GetAsync("users"))["items"]![0]!["email"]!.GetValue<string>());
+
+        // Geçiş kaydı gidilen bayiye yazılır; önceki bayinin kayıtlarında diğerinin izi olmaz.
+        Assert.DoesNotContain(b.Id.ToString(), (await a.Client.GetAsync("audit")).ToJsonString());
+        Assert.Equal(b.Id, await rig.DbAsync(s => s.UseAll(), db => db.AuditLogs.Where(x => x.Action == "reseller.switch" && x.TargetId == b.Id).Select(x => x.ResellerId).SingleAsync()));
+
+        await a.Client.FailsAsync(HttpStatusCode.Forbidden, "GET", "auth/resellers");
+        Assert.False((await a.Client.GetAsync("auth/me"))["canSwitch"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public void Her_uc_noktanin_erisim_kurali_vardir()
     {
         var missing = rig.Services.GetRequiredService<EndpointDataSource>().Endpoints

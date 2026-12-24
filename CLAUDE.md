@@ -40,6 +40,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Dönem (`TermService`): bina satırı kilitlenir, binada tek onaysız dönem olur. Daire ve sayaç bilgisi döneme kopyalanır; sonradan değişse de fatura değişmez. Onay endeksi devreder, geri alma eski haline döndürür; dönemden sonra gelen okuma ve sayaç değişimi ikisinde de korunur.
 - Fatura satırları tek yerden (`InvoiceLines`) üretilir ve toplamları her zaman fatura toplamıdır; ekran, PDF ve fiş aynı satırları kullanır.
 - Excel aktarımı (`MeterSheetService`) önce ön izlenir; hata varsa hiçbir satır işlenmez. Eski tarihli dosya yeni okumayı ezmez.
+- Hesap geçişi (`/auth/resellers`, `/auth/switch-reseller`) yöneticinin kendi rolüyle denetlenir (`CurrentUser.CanSwitch`); bir bayinin kapsamında çalışmaz, yoksa o bayinin kayıtlarına başka bayinin adı yazılır.
 - Arayüzde "9.000" dokuz bindir (`parseNumber`).
 - İzleme ve raporlar (`MonitorService`) salt okunurdur; raporlar yalnız onaylı dönemleri toplar. Bayiye sistem yöneticisinin adı gösterilmez.
 - Gizli değerler git'e girmez. Eski `docs` JSON'larında isim/telefon alanları vardır; test verisi olacaksa önce anonimleştir.
@@ -73,6 +74,9 @@ Bilinen ve **korunan** eski davranışlar (değiştirmek için onay gerekir):
 - Hesapta float/double/decimal karışımı ve işlem sırası eskisiyle aynıdır; sadeleştirme sonucu kaydırır.
 
 Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
+
+## Arayüz dili
+Beyaz yüzey, açık gri menü, tek ana renk (kobalt). Renkler `index.css` değişkenlerinden gelir; sayfada sabit renk (`amber-100` gibi) kullanılmaz. Ortak parçalar `components/app/common.tsx` içindedir: `Status` (durum), `Facts` (özet sayılar), `MeterMark` (ısı turuncu, sıcak su gül, soğuk su mavi), `Register` (ondalık kırmızı), `More` (nadiren değişen ayarlar), `FormBar` (altta sabit kaydet). Bir ekranda tek dolu düğme olur; silme işlemleri "⋯" menüsündedir. Bina modemi binanın sayfasından seçilir (`ModemSummary`). Ctrl+K hızlı aramadır.
 
 ## Aşamalar
 - [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon

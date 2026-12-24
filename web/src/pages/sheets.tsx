@@ -67,11 +67,11 @@ function ImportDialog({ path, onClose }: { path: string; onClose: () => void }) 
         </Label>
         {check.busy && <p className="text-sm text-muted-foreground">Dosya kontrol ediliyor…</p>}
         {preview && <>
-          <Messages items={preview.errors} tone="border-red-200 bg-red-50 text-red-900" title="Bunları düzeltip dosyayı yeniden seçin:" />
+          <Messages items={preview.errors} tone="border-transparent bg-bad-soft text-bad" title="Bunları düzeltip dosyayı yeniden seçin:" />
           {ready && <p>{nothing ? 'Dosyadaki bilgiler kayıtlarla aynı, değişecek bir şey yok.' : [
             preview.newFlats && `${preview.newFlats} yeni daire`, preview.newMeters && `${preview.newMeters} yeni sayaç`, preview.updatedFlats && `${preview.updatedFlats} daire güncellemesi`,
             preview.updatedMeters && `${preview.updatedMeters} sayaç güncellemesi`, preview.indexChanges && `${preview.indexChanges} endeks`].filter(Boolean).join(', ') + ' aktarılacak.'}</p>}
-          <Messages items={preview.warnings} tone="border-amber-300 bg-amber-50 text-amber-950" title="Bilginiz olsun:" />
+          <Messages items={preview.warnings} tone="border-transparent bg-warn-soft text-warn" title="Bilginiz olsun:" />
         </>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>

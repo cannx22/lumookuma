@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { api, ApiError, type City, type Me } from './api'
+import { api, ApiError, type City, type Me, type SwitchTarget } from './api'
 
 export const useMe = () =>
   useQuery({
@@ -24,7 +25,7 @@ export function useCan() {
 
 export const useCities = () => useQuery({ queryKey: ['cities'], queryFn: () => api<City[]>('GET', 'cities'), staleTime: Infinity })
 
-export const useBuildings = () => useQuery({ queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null }[]>('GET', 'buildings') })
+export const useBuildings = (enabled = true) => useQuery({ enabled, queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null }[]>('GET', 'buildings') })
 
 export function useDebounced<T>(value: T, ms = 300) {
   const [v, set] = useState(value)
@@ -60,6 +61,40 @@ export function useSubmit(invalidate: string[] = []) {
     }
   }
   return { busy, errors, run }
+}
+
+/** Hesap değişince önceki bayinin önbellekteki verisi ekranda kalmamalı. */
+export function useReset() {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  return async () => {
+    navigate('/')
+    await qc.resetQueries()
+  }
+}
+
+/** Bayi hesabına geçer; null yönetici hesabına döner. Bir bayiden diğerine doğrudan geçilebilir. */
+export function useSwitch() {
+  const { busy, run } = useSubmit()
+  const reset = useReset()
+  return { busy, to: (resellerId: string | null) => run(() => (resellerId ? api('POST', 'auth/switch-reseller', { resellerId }) : api('DELETE', 'auth/switch-reseller')), reset) }
+}
+export const useSwitchTargets = (enabled: boolean) => useQuery({ queryKey: ['switch-targets'], queryFn: () => api<SwitchTarget[]>('GET', 'auth/resellers'), enabled })
+
+/** Büyük küçük harf ve Türkçe karakter farkı gözetmez: "isik" yazınca "Işık" bulunur. */
+export const fold = (text: string) => text.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i')
+
+/** http ile açılan sayfada tarayıcı pano erişimini kapatır; o zaman eski yöntem kullanılır. */
+export async function copyText(text: string) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text)
+  const area = Object.assign(document.createElement('textarea'), { value: text, readOnly: true })
+  area.style.cssText = 'position:fixed;opacity:0'
+  // Açık pencere odağı kendinde tutar; alan pencerenin içine konmazsa seçilemez.
+  ;(document.querySelector('[role=dialog]') ?? document.body).append(area)
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  if (!ok) throw new Error('copy')
 }
 
 export const formatDate = (iso: string | null, time = false) =>

@@ -8,20 +8,43 @@ import { Label } from '@/components/ui/label'
 import { api, type Me } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
 
+/** Mekanik sayaç: her hane kendi değerine kadar bir kez döner. Süsleme olduğu için ekran okuyucudan gizlidir. */
+function Counter() {
+  const digits = [...'0274816']
+  return (
+    <div aria-hidden className="flex items-end gap-1.5 font-mono text-6xl font-medium xl:text-7xl">
+      {digits.map((d, i) => {
+        const last = i === digits.length - 1
+        return (
+          <span key={i} className={`h-[1.35em] w-[1.02em] overflow-hidden rounded-lg text-center leading-[1.35em] ${last ? 'bg-bad text-white' : 'bg-white/10 text-white'}`}>
+            <span className="roll block" style={{ transform: `translateY(-${Number(d) * 1.35}em)`, animationDelay: `${i * 90}ms` }}>{Array.from({ length: 10 }, (_, n) => <span key={n} className="block">{n}</span>)}</span>
+          </span>
+        )
+      })}
+      <span className="ml-2 pb-2 font-sans text-2xl text-white/70">kWh</span>
+    </div>
+  )
+}
+
 function AuthCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <main className="grid min-h-svh place-items-center p-4">
-      <div className="grid w-full max-w-sm gap-6">
-        <div className="justify-self-center"><Logo /></div>
-        <div className="grid gap-5 rounded-2xl border bg-card p-6 shadow-sm">
+    <div className="grid min-h-svh lg:grid-cols-[minmax(26rem,1fr)_1.3fr]">
+      <main className="grid content-between gap-10 p-6 sm:p-10">
+        <Logo />
+        <div className="grid w-full max-w-sm gap-6 justify-self-center">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+            <h1 className="text-3xl font-semibold tracking-[-0.02em]">{title}</h1>
+            {description && <p className="mt-2 text-muted-foreground">{description}</p>}
           </div>
           {children}
         </div>
-      </div>
-    </main>
+        <span />
+      </main>
+      <aside className="m-2 hidden content-center gap-12 rounded-2xl bg-ink p-14 text-white lg:grid">
+        <Counter />
+        <p className="max-w-md text-3xl leading-snug font-medium tracking-tight text-balance">Sayaçlar uzaktan okunur, giderler dairelere kendiliğinden paylaşılır.</p>
+      </aside>
+    </div>
   )
 }
 

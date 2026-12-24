@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { adminEmail, choose, login, menu, password, shots } from './yardimci'
+import { adminEmail, api, choose, login, menu, password, shots } from './yardimci'
 
 test('bayi, rol ve kullanıcı baştan sona yönetilir', async ({ page, browser, isMobile }, info) => {
   const errors: string[] = []
@@ -41,10 +41,21 @@ test('bayi, rol ve kullanıcı baştan sona yönetilir', async ({ page, browser,
   await shot('04-bayiler')
 
   // Bayi hesabına geçiş ve dönüş
-  await page.getByRole('button', { name: `Örnek Bayi ${tag} için işlemler` }).filter({ visible: true }).click()
-  await page.getByRole('menuitem', { name: 'Bayi hesabına geç' }).click()
+  await page.getByRole('button', { name: `Örnek Bayi ${tag} hesabına geç` }).filter({ visible: true }).click()
   await expect(page.getByText('hesabını görüntülüyorsunuz.')).toBeVisible()
   await shot('05-gecis')
+  // Yöneticiye dönmeden doğrudan başka bayiye geçiş
+  const other = await api(page, 'DELETE', 'auth/switch-reseller').then(() => api(page, 'POST', 'resellers', { name: `İkinci Bayi ${tag}`, type: 'main', accountType: 'limitedCompany', isActive: true, cityId: 6, address: 'Deneme', contactName: 'Ali Can', contactEmail: `iki-${email}`, contactPhone: '05320000000' }))
+  await api(page, 'POST', 'auth/switch-reseller', { resellerId: other.id })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: `İkinci Bayi ${tag}` })).toBeVisible()
+  if (isMobile) await page.getByRole('button', { name: 'Menü' }).click()
+  await page.getByRole('button', { name: 'Hesap değiştir' }).click()
+  await page.getByRole('combobox').fill(`ornek ${tag}`)
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.screenshot({ path: `${shots}/${info.project.name}-05b-hesap-degistir.png`, animations: 'disabled' })
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: `Örnek Bayi ${tag}` })).toBeVisible()
   await page.getByRole('button', { name: 'Yönetici hesabına dön' }).click()
   await expect(page.getByRole('heading', { name: /Merhaba/ })).toBeVisible()
 

@@ -2,10 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Download, FileSpreadsheet, FileText, List, Plus, Receipt, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { BackLink, ConfirmDialog, DataList, PageHeader, Pager, SearchBox, Section, States } from '@/components/app/common'
+import { BackLink, ConfirmDialog, DataList, Fact, Facts, FormBar, More, MeterMark, PageHeader, Pager, Register, SearchBox, Section, States, Status } from '@/components/app/common'
 import { FormDialog, Menu } from '@/components/app/dialogs'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -18,9 +17,7 @@ type Owner = { buildingId?: string; siteId?: string }
 const ownerQuery = (o: Owner) => (o.siteId ? `siteId=${o.siteId}` : `buildingId=${o.buildingId}`)
 
 export function TermState({ approved }: { approved: boolean }) {
-  return approved
-    ? <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">Onaylı</Badge>
-    : <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">Onay bekliyor</Badge>
+  return approved ? <Status tone="ok">Onaylı</Status> : <Status tone="warn">Onay bekliyor</Status>
 }
 
 const files = [
@@ -149,7 +146,7 @@ function BuildingErrors({ drafts, errors }: { drafts?: TermDraft[]; errors: Reco
   const rows = drafts?.filter((d) => errors[d.buildingId]) ?? []
   if (rows.length === 0) return null
   return (
-    <ul role="alert" className="grid gap-1 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+    <ul role="alert" className="grid gap-1 rounded-lg bg-bad-soft p-3 text-sm text-bad">
       {rows.map((d) => <li key={d.buildingId}><strong>{d.buildingName}:</strong> {errors[d.buildingId]}</li>)}
     </ul>
   )
@@ -174,8 +171,8 @@ export function TermsPage() {
           { header: 'Bina', cell: (t) => (t.siteName ? `${t.siteName}, ${t.buildingName}` : t.buildingName) },
           { header: 'Tür', cell: (t) => termTypes[t.type] },
           { header: 'Tarih', cell: (t) => `${formatDate(t.startsAt)} – ${formatDate(t.endsAt)}` },
-          { header: 'Fatura', cell: (t) => t.invoiceCount || '—' },
-          { header: 'Toplam', cell: (t) => <span className="tabular-nums">{t.type === 'reset' ? '—' : formatMoney(t.invoiceTotal)}</span> },
+          { header: 'Fatura', numeric: true, cell: (t) => t.invoiceCount || '—' },
+          { header: 'Toplam', numeric: true, cell: (t) => <span className="tabular-nums">{t.type === 'reset' ? '—' : formatMoney(t.invoiceTotal)}</span> },
           { header: 'Durum', cell: (t) => <TermState approved={t.isApproved} /> },
         ]} />
     </>
@@ -250,7 +247,7 @@ function TermForm({ owner, drafts, type, setType }: { owner: Owner; drafts: Term
         <TextField label="Hatırlatma" optional value={f.reminder} onChange={(reminder) => patch({ reminder })} error={errors.reminder} />
       </Section>
       <BuildingErrors drafts={drafts} errors={errors} />
-      <SubmitButton busy={busy} disabled={busy || chosen.length === 0} className="justify-self-end">{chosen.length > 1 ? `${chosen.length} blok için dönem oluştur` : 'Dönemi oluştur'}</SubmitButton>
+      <FormBar><SubmitButton busy={busy} disabled={busy || chosen.length === 0}>{chosen.length > 1 ? `${chosen.length} blok için dönem oluştur` : 'Dönemi oluştur'}</SubmitButton></FormBar>
     </form>
   )
 }
@@ -260,10 +257,10 @@ function GasRow({ draft: d, site, value, onChange, error, included, onInclude }:
   return (
     <div className={site ? 'grid gap-3 rounded-lg border p-3' : 'grid gap-3'}>
       {site && <Label><Checkbox checked={included} disabled={!!d.blocked} onCheckedChange={(v) => onInclude(v === true)} />{d.buildingName}<span className="font-normal text-muted-foreground">{d.meterCount} sayaç</span></Label>}
-      {d.blocked && <p className="flex gap-2 text-sm text-amber-900"><TriangleAlert className="size-4 shrink-0" />{d.blocked}</p>}
+      {d.blocked && <p className="flex gap-2 text-sm text-warn"><TriangleAlert className="size-4 shrink-0" />{d.blocked}</p>}
       {included && <TextField label={label} className={site ? '' : 'sm:max-w-[calc(50%-0.5rem)]'} inputMode="decimal" value={value} onChange={onChange} error={error} />}
       {included && d.missing.length > 0 && (
-        <div role="status" className="grid gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+        <div role="status" className="grid gap-2 rounded-lg bg-warn-soft p-3 text-sm text-warn">
           <p><strong>{d.missing.length} sayacın güncel okuması yok.</strong> Dönemden önce sayacı okutun veya endeksini elle girin. Okunamayan kalorimetre için paylaşım tipi de seçebilirsiniz.</p>
           <ul className="grid gap-0.5">
             {d.missing.slice(0, 8).map((m) => <li key={m.number}>Daire {m.flat}, {meterTypes[m.type].toLocaleLowerCase('tr')} {m.number}: {m.reason}</li>)}
@@ -292,7 +289,6 @@ export function TermPage() {
       <States error={error} loading={!t}>
         {t && <>
           <PageHeader title={t.name} description={`${termTypes[t.type]} dönemi, ${formatDate(t.startsAt)} – ${formatDate(t.endsAt)}`}>
-            {!t.approvedAt && can('terms.delete') && <Button variant="outline" onClick={act('delete')}><Trash2 />Sil</Button>}
             {t.canRevert && can('terms.revert') && <Button variant="outline" onClick={act('revert')}><Undo2 />Onayı geri al</Button>}
             {t.type !== 'reset' && (
               <DropdownMenu>
@@ -301,17 +297,20 @@ export function TermPage() {
               </DropdownMenu>
             )}
             {!t.approvedAt && can('terms.approve') && <Button onClick={act('approve')}><Check />Onayla</Button>}
+            {!t.approvedAt && can('terms.delete') && <Menu label="Dönem işlemleri"><DropdownMenuItem variant="destructive" onSelect={act('delete')}><Trash2 />Dönemi sil</DropdownMenuItem></Menu>}
           </PageHeader>
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><TermState approved={!!t.approvedAt} />{t.approvedAt ? `${formatDate(t.approvedAt, true)}${t.approvedBy ? `, ${t.approvedBy}` : ''}` : 'Faturaları kontrol edin. Yanlışlık varsa dönemi silip yeniden oluşturabilirsiniz.'}</p>
           {t.type === 'reset' ? <p className="rounded-xl border bg-card p-6">Bu dönemde fatura yok. {t.approvedAt ? 'Endeksler yeni döneme devredildi.' : 'Onayladığınızda bütün sayaçların son endeksi yeni dönemin ilk endeksi olur.'}</p> : <>
             {t.type === 'winter' && t.parameters.gasInvoiceAmount < t.summary.waterHeatingCost && <Warning>Gaz faturası, yalnız suyu ısıtmanın hesaplanan giderinden (<strong>{formatMoney(t.summary.waterHeatingCost)}</strong>) düşük. Bu yüzden ısınma tutarları eksi çıktı. Fatura tutarını ve gaz birim fiyatını kontrol edin.</Warning>}
             {t.uninvoicedExtraCosts > 0 && <Warning>Ek giderlerin <strong>{formatMoney(t.uninvoicedExtraCosts)}</strong> tutarındaki kısmı hiçbir faturaya yazılamadı.</Warning>}
             {t.undistributedExemptions > 0 && <Warning>Muaf dairelerin <strong>{formatMoney(t.undistributedExemptions)}</strong> tutarındaki payı, üstlenecek başka daire olmadığı için dağıtılamadı.</Warning>}
-            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border lg:grid-cols-4">
+            <Facts>
               <Fact label="Faturaların toplamı" big>{formatMoney(t.invoiceTotal)}</Fact>
               <Fact label="Gaz faturası" big>{formatMoney(t.parameters.gasInvoiceAmount)}</Fact>
               <Fact label="Son ödeme" big>{formatDate(t.dueDate)}</Fact>
               <Fact label="Fatura sayısı" big>{t.invoices.length}</Fact>
+            </Facts>
+            <More title="Hesap ayrıntıları"><Facts>
               <Fact label="Gaz birim fiyatı">{formatMoney(t.gasUnitPrice)}/m³{t.gasPriceType === 'inferred' && ' (hesaplanan)'}</Fact>
               <Fact label="Su birim fiyatı">{formatMoney(t.parameters.waterUnitPrice)}/m³</Fact>
               <Fact label="Hizmet bedeli">{formatMoney(t.parameters.serviceFee)}</Fact>
@@ -322,7 +321,7 @@ export function TermPage() {
                 <Fact label="Ortalama ısınma">{formatNumber(Math.round(t.summary.averageUsagePerM2 * 100) / 100)} kWh/m²</Fact>
                 <Fact label="Suyu ısıtma gideri">{formatMoney(t.summary.waterHeatingCost)}</Fact>
               </>}
-            </dl>
+            </Facts></More>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Faturalar</h2>
               <SearchBox value={search} onChange={setSearch} placeholder="Daire, sakin veya sayaç no ara" />
@@ -338,11 +337,7 @@ export function TermPage() {
   )
 }
 
-const Warning = ({ children }: { children: ReactNode }) => <p role="status" className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"><TriangleAlert className="size-5 shrink-0" /><span>{children}</span></p>
-const Fact = ({ label, big, children }: { label: string; big?: boolean; children: ReactNode }) => (
-  <div className="bg-card p-4"><dt className="text-sm text-muted-foreground">{label}</dt><dd className={`mt-0.5 tabular-nums ${big ? 'text-lg font-semibold sm:text-xl' : ''}`}>{children}</dd></div>
-)
-
+const Warning = ({ children }: { children: ReactNode }) => <p role="status" className="flex gap-3 rounded-xl bg-warn-soft p-4 text-warn"><TriangleAlert className="size-5 shrink-0" /><span>{children}</span></p>
 function InvoiceRow({ termId, invoice: i }: { termId: string; invoice: Invoice }) {
   const { busy, run } = useSubmit()
   const name = `${flatTypes[i.flatType]} ${i.flatNumber}`
@@ -368,8 +363,8 @@ function InvoiceRow({ termId, invoice: i }: { termId: string; invoice: Invoice }
             <p className="text-muted-foreground">Abone no {i.subscriberNo}, {formatNumber(i.floorArea)} m²</p>
             {i.meters.map((m) => (
               <p key={m.number} className="flex justify-between gap-4">
-                <span>{meterTypes[m.type]} <span className="tabular-nums">{m.number}</span>{m.isDefective && ', okunamadı'}{m.isExempt && ', muaf'}<span className="block text-muted-foreground">{formatNumber(m.firstIndex)} → {formatNumber(m.lastIndex)}{m.carriedUsage > 0 && `, eski sayaçtan ${formatNumber(m.carriedUsage)}`}</span></span>
-                <span className="font-medium tabular-nums">{formatNumber(m.usage)}</span>
+                <span><span className="mr-1.5 inline-block translate-y-0.5"><MeterMark type={m.type} /></span>{meterTypes[m.type]} <span className="tabular-nums">{m.number}</span>{m.isDefective && ', okunamadı'}{m.isExempt && ', muaf'}<span className="block text-muted-foreground">{formatNumber(m.firstIndex)} → {formatNumber(m.lastIndex)}{m.carriedUsage > 0 && `, eski sayaçtan ${formatNumber(m.carriedUsage)}`}</span></span>
+                <Register value={m.usage} className="font-medium" />
               </p>
             ))}
             {i.notes.map((n) => <p key={n} className="text-muted-foreground">{n}</p>)}

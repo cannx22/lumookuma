@@ -44,6 +44,7 @@ export type Me = {
   resellerId: string | null
   resellerName: string | null
   isActing: boolean
+  canSwitch: boolean
   permissions: string[]
 }
 
@@ -77,6 +78,7 @@ export type ResellerListItem = {
   hasLogo: boolean
   createdAt: string
 }
+export type SwitchTarget = { id: string; name: string; cityId: number; isActive: boolean }
 export type ResellerType = 'distributor' | 'main' | 'sub'
 export type Reseller = {
   id: string
@@ -113,7 +115,7 @@ export type Package = {
   readOnlyFrom: string | null
 }
 
-export type Block = { id: string; name: string; flatCount: number; meterCount: number; problemCount: number }
+export type Block = { id: string; name: string; flatCount: number; meterCount: number; problemCount: number; modemCount: number; modemsOnline: number }
 export type Property = Block & { isSite: boolean; cityId: number; districtId: number | null; blocks: Block[] }
 export type Site = { id: string; name: string; cityId: number; districtId: number | null; address: string | null; blocks: Block[] }
 export type Building = {

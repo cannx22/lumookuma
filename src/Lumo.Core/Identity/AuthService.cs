@@ -8,6 +8,8 @@ namespace Lumo.Core.Identity;
 
 public sealed record AppSettings(string PublicUrl);
 
+public sealed record SwitchTarget(Guid Id, string Name, int CityId, bool IsActive);
+
 /// <summary>
 /// Oturum işlemleri kapsam belirlenmeden önce çalışır; bu yüzden sorgu filtrelerini bilerek kapatan TEK yer burasıdır.
 /// </summary>
@@ -74,7 +76,7 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
         {
             var allowed = user.Role.IsSystem ? Permissions.ForReseller : granted.Where(Permissions.ForReseller.Contains).ToHashSet();
             scope.UseReseller(user.ResellerId!.Value, user.Id);
-            current.Set(s, allowed, user.Role.IsSystem, user.ResellerId, user.Reseller!.Name, acting: false);
+            current.Set(s, allowed, user.Role.IsSystem, user.ResellerId, user.Reseller!.Name, acting: false, canSwitch: false);
         }
         else
         {
@@ -85,12 +87,12 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
             if (acting is not null)
             {
                 scope.UseReseller(acting.Id, user.Id);
-                current.Set(s, Permissions.ForReseller, true, acting.Id, acting.Name, acting: true);
+                current.Set(s, Permissions.ForReseller, true, acting.Id, acting.Name, acting: true, canSwitch: true);
             }
             else
             {
                 scope.UseAll(user.Id);
-                current.Set(s, allowed, user.Role.IsSystem, null, null, acting: false);
+                current.Set(s, allowed, user.Role.IsSystem, null, null, acting: false, canSwitch: allowed.Contains(Permissions.ResellersSwitch));
             }
         }
 
@@ -180,8 +182,22 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
         await SetPasswordAsync(userId.Value, newPassword!, mustChange: false, keepSession: null, ct);
     }
 
+    /// <summary>Geçiş işlemleri yöneticinin kendi adına yapılır: o sırada hesabında olduğu bayinin kapsamında çalışmaz, o bayinin kayıtlarına başka bayinin adı yazılmaz.</summary>
+    private void RequireSwitch()
+    {
+        if (!current.CanSwitch) throw AppException.Forbidden();
+        scope.UseAll(current.UserId);
+    }
+
+    public async Task<IReadOnlyList<SwitchTarget>> SwitchTargetsAsync(CancellationToken ct)
+    {
+        RequireSwitch();
+        return await db.Resellers.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new SwitchTarget(x.Id, x.Name, x.CityId, x.IsActive)).ToListAsync(ct);
+    }
+
     public async Task SwitchResellerAsync(Guid resellerId, CancellationToken ct)
     {
+        RequireSwitch();
         var name = await db.Resellers.Where(x => x.Id == resellerId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("Bayi");
         db.Audit("reseller.switch", resellerId, name, resellerId);
         await db.SaveChangesAsync(ct);

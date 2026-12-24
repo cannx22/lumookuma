@@ -1,14 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Search, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Droplet, Flame, Search, Thermometer, TriangleAlert, Zap } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import type { MeterType } from '@/lib/api'
+import { copyText, formatNumber } from '@/lib/hooks'
+import { cn } from '@/lib/utils'
 import { SubmitButton } from './form'
 
 export const BackLink = ({ to, children }: { to: string; children: string }) => (
@@ -19,7 +22,7 @@ export function PageHeader({ title, description, children }: { title: string; de
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-balance">{title}</h1>
         {description && <p className="mt-1 max-w-prose text-muted-foreground">{description}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
@@ -36,15 +39,46 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   )
 }
 
-export function ActiveBadge({ active }: { active: boolean }) {
+export type Tone = 'ok' | 'warn' | 'bad' | 'idle'
+const tones: Record<Tone, string> = { ok: 'bg-ok-soft text-ok', warn: 'bg-warn-soft text-warn', bad: 'bg-bad-soft text-bad', idle: 'bg-muted text-muted-foreground' }
+/** Uygulamadaki bütün durum etiketleri. Renk tek başına anlam taşımaz, yazı hep vardır. */
+export const Status = ({ tone, className, children }: { tone: Tone; className?: string; children: ReactNode }) => (
+  <span className={cn('inline-flex w-fit items-baseline gap-1.5 rounded-md px-2 py-0.5 text-left text-[0.8125rem] leading-5 font-medium', tones[tone], className)}>
+    <span className="size-1.5 shrink-0 -translate-y-px rounded-full bg-current" />{children}
+  </span>
+)
+export const ActiveBadge = ({ active }: { active: boolean }) => <Status tone={active ? 'ok' : 'idle'}>{active ? 'Aktif' : 'Pasif'}</Status>
+
+const marks: Record<MeterType, { icon: typeof Flame; className: string }> = {
+  calorimeter: { icon: Flame, className: 'text-heat' }, heatShare: { icon: Thermometer, className: 'text-heat' }, hotWater: { icon: Droplet, className: 'text-hot' }, coldWater: { icon: Droplet, className: 'text-cold' }, electric: { icon: Zap, className: 'text-warn' },
+}
+/** Sayacın ne ölçtüğünü gösterir: ısı turuncu, sıcak su gül, soğuk su mavi. */
+export function MeterMark({ type }: { type: MeterType }) {
+  const { icon: Icon, className } = marks[type]
+  return <Icon aria-hidden className={cn('size-4 shrink-0 fill-current/15', className)} />
+}
+
+/** Sayaç göstergesindeki gibi: tam kısım koyu, ondalık kırmızı. */
+export function Register({ value, className }: { value: number | null | undefined; className?: string }) {
+  const [whole, decimals] = formatNumber(value).split(',')
+  return <span className={cn('tabular-nums', className)}>{whole}{decimals && <span className="text-bad">,{decimals}</span>}</span>
+}
+
+export function Meterbar({ label, value, max, tone }: { label: string; value: number; max: number; tone?: 'warn' | 'bad' }) {
   return (
-    <Badge variant="outline" className={active ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'bg-muted text-muted-foreground'}>
-      {active ? 'Aktif' : 'Pasif'}
-    </Badge>
+    <span role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} className="block h-1.5 overflow-hidden rounded-full bg-secondary">
+      <span className={cn('block h-full rounded-full transition-[width]', tone ? { warn: 'bg-warn', bad: 'bg-bad' }[tone] : 'bg-primary')} style={{ width: `${Math.min(value / Math.max(max, 1), 1) * 100}%` }} />
+    </span>
   )
 }
 
-export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string }
+/** Yan yana özet sayılar; tek çerçeve, ince çizgilerle ayrılır. */
+export const Facts = ({ className, children }: { className?: string; children: ReactNode }) => <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4', className)}>{children}</dl>
+export const Fact = ({ label, big, children }: { label: string; big?: boolean; children: ReactNode }) => (
+  <div className="bg-card px-4 py-3.5 sm:px-5"><dt className="text-sm text-muted-foreground">{label}</dt><dd className={`mt-0.5 tabular-nums ${big ? 'text-xl font-semibold tracking-tight sm:text-2xl' : ''}`}>{children}</dd></div>
+)
+
+export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string; numeric?: boolean }
 
 /** Yükleniyor, hata ve boş durumlarının tek görünümü. */
 export function States({ error, loading, empty, children }: { error?: Error | null; loading?: boolean; empty?: ReactNode; children: ReactNode }) {
@@ -58,7 +92,7 @@ export function States({ error, loading, empty, children }: { error?: Error | nu
       </div>
     )
   if (loading) return <div className="grid gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
-  if (empty) return <div className="rounded-xl border border-dashed bg-card p-10 text-center text-muted-foreground">{empty}</div>
+  if (empty) return <div className="rounded-xl border border-dashed px-6 py-14 text-center text-muted-foreground">{empty}</div>
   return children
 }
 
@@ -77,9 +111,11 @@ export function Pager({ total, page, pageSize = 25, onPage }: { total?: number; 
 }
 
 /** Masaüstünde tablo, telefonda kart. İlk sütun kartın başlığıdır. */
-export function DataList<T extends { id: string }>({ rows, columns, actions, error, empty, total, page, pageSize = 25, onPage }: {
+export function DataList<T extends { id: string }>({ rows, columns, compact, actions, error, empty, total, page, pageSize = 25, onPage }: {
   rows: T[] | undefined
   columns: Column<T>[]
+  /** Telefonda alan alan liste yerine bu kısa özet gösterilir. */
+  compact?: (row: T) => ReactNode
   actions?: (row: T) => ReactNode
   error?: Error | null
   empty: ReactNode
@@ -95,15 +131,15 @@ export function DataList<T extends { id: string }>({ rows, columns, actions, err
       <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/60 hover:bg-muted/60">
-              {columns.map((c) => <TableHead key={c.header} className="px-4">{c.header}</TableHead>)}
+            <TableRow className="bg-muted/70 hover:bg-muted/70">
+              {columns.map((c) => <TableHead key={c.header} className={`px-4 ${c.numeric ? 'text-right' : ''}`}>{c.header}</TableHead>)}
               {actions && <TableHead><span className="sr-only">İşlemler</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.id}>
-                {columns.map((c) => <TableCell key={c.header} className={`px-4 py-3 ${c.className ?? ''}`}>{c.cell(r)}</TableCell>)}
+                {columns.map((c) => <TableCell key={c.header} className={`px-4 py-3 ${c.numeric ? 'text-right tabular-nums' : ''} ${c.className ?? ''}`}>{c.cell(r)}</TableCell>)}
                 {actions && <TableCell className="w-0 pr-3 text-right">{actions(r)}</TableCell>}
               </TableRow>
             ))}
@@ -117,14 +153,14 @@ export function DataList<T extends { id: string }>({ rows, columns, actions, err
               <div className="min-w-0">{first.cell(r)}</div>
               {actions?.(r)}
             </div>
-            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            {compact ? <div className="mt-1.5 text-sm">{compact(r)}</div> : <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               {rest.map((c) => (
                 <div key={c.header} className="contents">
                   <dt className="text-muted-foreground">{c.header}</dt>
                   <dd className="min-w-0 text-right break-words">{c.cell(r)}</dd>
                 </div>
               ))}
-            </dl>
+            </dl>}
           </li>
         ))}
       </ul>
@@ -178,8 +214,12 @@ export function CredentialsDialog({ value, onClose }: { value: { email: string; 
         </dl>
         <DialogFooter>
           <Button variant="outline" onClick={async () => {
-            await navigator.clipboard.writeText(`E-posta: ${value?.email}\nGeçici şifre: ${value?.password}`)
-            setCopied(true)
+            try {
+              await copyText(`E-posta: ${value?.email}\nGeçici şifre: ${value?.password}`)
+              setCopied(true)
+            } catch {
+              toast.error('Kopyalanamadı. Bilgileri seçip elle kopyalayın.')
+            }
           }}>
             {copied ? <Check /> : <Copy />}{copied ? 'Kopyalandı' : 'Kopyala'}
           </Button>
@@ -190,10 +230,23 @@ export function CredentialsDialog({ value, onClose }: { value: { email: string; 
   )
 }
 
+/** Uzun formlarda kaydet düğmesi hep görünür kalır. */
+export const FormBar = ({ children }: { children: ReactNode }) => <div className="sticky bottom-0 z-10 -mx-4 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0">{children}</div>
+
+/** Çoğu kişinin değiştirmediği ayrıntılar kapalı durur. */
+export function More({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details open={open || undefined} className="group border-t pt-2">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />{title}</summary>
+      <div className="grid gap-4 pt-3">{children}</div>
+    </details>
+  )
+}
+
 export function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="grid gap-4 rounded-2xl border bg-card p-5 lg:grid-cols-[15rem_1fr] lg:gap-8">
-      <div><h2 className="font-medium">{title}</h2>{description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}</div>
+    <section className="grid gap-4 border-t pt-6 lg:grid-cols-[16rem_1fr] lg:gap-10">
+      <div><h2 className="font-semibold">{title}</h2>{description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}</div>
       <div className="grid gap-4 sm:grid-cols-2">{children}</div>
     </section>
   )

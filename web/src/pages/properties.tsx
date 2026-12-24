@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Building2, ChevronRight, CircleAlert, MapPin, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
+import { Building2, ChevronRight, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { BackLink, ConfirmDialog, PageHeader, Pager, SearchBox, Section, States } from '@/components/app/common'
+import { BackLink, ConfirmDialog, FormBar, More, PageHeader, Pager, SearchBox, Section, States, Status } from '@/components/app/common'
+import { Menu } from '@/components/app/dialogs'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -14,20 +15,21 @@ import { inputNumber, sendNumber, useCan, useCities, useDebounced, useSubmit } f
 import { ExcelMenu } from './sheets'
 import { OwnerTerms } from './terms'
 
-function Counts({ item }: { item: Block }) {
-  return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-      <span>{item.flatCount} daire</span><span>{item.meterCount} sayaç</span>
-      {item.problemCount > 0 && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900"><CircleAlert />{item.problemCount} sorunlu</Badge>}
-    </span>
-  )
+function ModemState({ block: b }: { block: Block }) {
+  if (!useCan()('modems.view')) return null
+  if (b.modemCount === 0) return <Status tone="idle">Modem yok</Status>
+  const text = b.modemCount === 1 ? '' : `${b.modemsOnline}/${b.modemCount} `
+  return <Status tone={b.modemsOnline === b.modemCount ? 'ok' : b.modemsOnline > 0 ? 'warn' : 'bad'}>{text}{b.modemsOnline > 0 ? 'Modem çevrimiçi' : 'Modem çevrimdışı'}</Status>
 }
+const Problems = ({ count }: { count: number }) => (count > 0 ? <Status tone="bad">{count} okunamadı</Status> : null)
+const counts = (x: { flatCount: number; meterCount: number }) => `${x.flatCount} daire, ${x.meterCount} sayaç`
 
 function BlockRow({ block }: { block: Block }) {
   return (
-    <Link to={`/binalar/${block.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/60">
+    <Link to={`/binalar/${block.id}`} className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-muted">
       <Building2 className="size-4 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1"><span className="font-medium">{block.name}</span><Counts item={block} /></span>
+      <span className="min-w-0 flex-1"><span className="font-medium">{block.name}</span><span className="block text-sm text-muted-foreground">{counts(block)}</span></span>
+      <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2"><Problems count={block.problemCount} /><ModemState block={block} /></span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </Link>
   )
@@ -58,18 +60,20 @@ export function PropertiesPage() {
       </PageHeader>
       <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Bina, site veya blok ara" />
       <States error={error} loading={!data} empty={data?.items.length === 0 && (term ? 'Aramanıza uyan bina yok.' : 'Henüz bina yok. Tek bina için "Bina ekle", birden çok bloklu yerleşim için "Site ekle" ile başlayın.')}>
-        <ul className="grid gap-3">
+        <ul className="divide-y overflow-hidden rounded-xl border">
           {data?.items.map((p) => (
-            <li key={p.id} className="overflow-hidden rounded-2xl border bg-card">
-              <Link to={p.isSite ? `/siteler/${p.id}` : `/binalar/${p.id}`} className="flex items-center gap-4 p-5 transition-colors hover:bg-muted/60">
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">{p.isSite ? <Warehouse className="size-5" /> : <Building2 className="size-5" />}</span>
-                <span className="grid min-w-0 flex-1 gap-1">
-                  <span className="flex flex-wrap items-center gap-2"><span className="text-base font-semibold">{p.name}</span>{p.isSite && <Badge variant="secondary">Site, {p.blocks.length} blok</Badge>}</span>
-                  <span className="flex flex-wrap items-center gap-x-4 gap-y-1"><span className="flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="size-3.5" />{place(p)}</span><Counts item={p} /></span>
+            <li key={p.id}>
+              <Link to={p.isSite ? `/siteler/${p.id}` : `/binalar/${p.id}`} className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-muted">
+                <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${p.isSite ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'}`}>{p.isSite ? <Warehouse className="size-5" /> : <Building2 className="size-5" />}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="text-base font-semibold">{p.name}</span>
+                  <span className="block text-sm text-muted-foreground">{p.isSite && <><span>Site, {p.blocks.length} blok</span>, </>}{counts(p)}<span className="block sm:inline sm:before:content-[',_']">{place(p)}</span></span>
                 </span>
-                <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+                {/* Sitede durum bloklarda görünür; tek binada kendi satırındadır. */}
+                {!p.isSite && <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2"><Problems count={p.problemCount} /><ModemState block={p} /></span>}
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </Link>
-              {p.blocks.length > 0 && <div className="divide-y border-t bg-muted/20 sm:pl-10">{p.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>}
+              {p.blocks.length > 0 && <div className="divide-y border-t bg-muted/40 pl-8 sm:pl-14">{p.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>}
             </li>
           ))}
         </ul>
@@ -94,17 +98,17 @@ export function SitePage() {
       <States error={error} loading={!s}>
         {s && <>
           <PageHeader title={s.name} description={s.address ?? undefined}>
-            {can('buildings.delete') && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Sil</Button>}
             {can('buildings.update') && <Button asChild variant="outline"><Link to={`/siteler/${id}/duzenle`}><Pencil />Düzenle</Link></Button>}
             {s.blocks.length > 0 && <ExcelMenu path={`sites/${s.id}`} />}
             {can('readings.start') && s.blocks.length > 0 && <SubmitButton type="button" variant="outline" busy={read.busy} onClick={() => read.run(() => api('POST', `sites/${id}/reading`), undefined, 'Tüm blokların okuması başladı.')}><RadioTower />Tüm blokları oku</SubmitButton>}
             {can('buildings.create') && <Button asChild><Link to={`/binalar/yeni?site=${id}`}><Plus />Blok ekle</Link></Button>}
+            {can('buildings.delete') && <Menu label="Site işlemleri"><DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}><Trash2 />Siteyi sil</DropdownMenuItem></Menu>}
           </PageHeader>
           <Tabs value={query.get('sekme') ?? 'bloklar'} onValueChange={(sekme) => setQuery(sekme === 'bloklar' ? {} : { sekme }, { replace: true })} className="gap-5">
             <TabsList><TabsTrigger value="bloklar">Bloklar</TabsTrigger>{can('terms.view') && <TabsTrigger value="donemler">Dönemler</TabsTrigger>}</TabsList>
             <TabsContent value="bloklar">
               <States empty={s.blocks.length === 0 && 'Bu sitede henüz blok yok. "Blok ekle" ile ilk bloğu oluşturun.'}>
-                <div className="divide-y overflow-hidden rounded-2xl border bg-card">{s.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>
+                <div className="divide-y overflow-hidden rounded-xl border">{s.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>
               </States>
             </TabsContent>
             <TabsContent value="donemler" className="grid gap-5"><OwnerTerms siteId={s.id} /></TabsContent>
@@ -155,7 +159,7 @@ function SiteForm({ site }: { site: Site | null }) {
         <TextField label="Site adı" className="sm:col-span-2" value={f.name} onChange={(name) => patch({ name })} error={errors.name} />
         <PlaceFields f={f} patch={patch} errors={errors} />
       </Section>
-      <SubmitButton busy={busy} className="justify-self-end">{site ? 'Kaydet' : 'Siteyi oluştur'}</SubmitButton>
+      <FormBar><SubmitButton busy={busy}>{site ? 'Kaydet' : 'Siteyi oluştur'}</SubmitButton></FormBar>
     </form>
   )
 }
@@ -223,19 +227,24 @@ function BuildingForm({ building: b, site, sample }: { building: Building | null
         {number('waterUnitPrice', 'Su birim fiyatı (TL/m³)')}
         {number('serviceFee', 'Hizmet bedeli (TL/daire)')}
         {number('invoiceDay', 'Fatura günü', 'Ayın kaçıncı günü.')}
-        {number('sharedRate', 'Ortak alan oranı (%)', 'Isınma giderinin alana göre bölünen kısmı.')}
-        {number('manipulationRate', 'En az ısınma payı (%)', 'Az tüketen daire, bina ortalamasının en az bu kadarını öder.')}
-        {number('lowerCalorificValue', 'Gazın alt ısıl değeri (kcal/m³)')}
-        {number('waterTemperature', 'Sıcak su sıcaklığı (°C)')}
       </Section>
       <Section title="Okuma">
         {number('readingEveryDays', 'Kaç günde bir okunsun', 'Boş bırakılırsa otomatik okunmaz.')}
+      </Section>
+      <More title="Gelişmiş ayarlar" open={['sharedRate', 'manipulationRate', 'lowerCalorificValue', 'waterTemperature'].some((k) => errors[k])}>
+        <p className="max-w-prose text-muted-foreground">Hazır gelen değerler çoğu bina için uygundur.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {number('sharedRate', 'Ortak alan oranı (%)', 'Isınma giderinin alana göre bölünen kısmı.')}
+          {number('manipulationRate', 'En az ısınma payı (%)', 'Az tüketen daire, bina ortalamasının en az bu kadarını öder.')}
+          {number('lowerCalorificValue', 'Gazın alt ısıl değeri (kcal/m³)')}
+          {number('waterTemperature', 'Sıcak su sıcaklığı (°C)')}
         <Label className="justify-between gap-4 rounded-lg border p-3 sm:col-span-2">
           <span className="grid gap-1">Ağ katmanından sıfırla<span className="text-sm font-normal text-muted-foreground">Yalnızca sayaçlar normal ayarla hiç yanıt vermiyorsa açın.</span></span>
           <Switch checked={f.resetViaNetworkLayer} onCheckedChange={(resetViaNetworkLayer) => patch({ resetViaNetworkLayer })} />
         </Label>
-      </Section>
-      <SubmitButton busy={busy} className="justify-self-end">{b ? 'Kaydet' : block ? 'Bloğu oluştur' : 'Binayı oluştur'}</SubmitButton>
+        </div>
+      </More>
+      <FormBar><SubmitButton busy={busy}>{b ? 'Kaydet' : block ? 'Bloğu oluştur' : 'Binayı oluştur'}</SubmitButton></FormBar>
     </form>
   )
 }

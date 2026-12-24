@@ -16,7 +16,7 @@ export function Menu({ label, children }: { label: string; children: ReactNode }
   )
 }
 
-export function FormDialog({ title, description, busy, submit = 'Kaydet', onClose, onSubmit, children }: { title: string; description?: string; busy: boolean; submit?: string; onClose: () => void; onSubmit: () => void; children: ReactNode }) {
+export function FormDialog({ title, description, busy, submit = 'Kaydet', disabled, onClose, onSubmit, children }: { title: string; description?: string; busy: boolean; submit?: string; disabled?: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode }) {
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
@@ -25,7 +25,7 @@ export function FormDialog({ title, description, busy, submit = 'Kaydet', onClos
           {children}
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>
-            <SubmitButton busy={busy}>{submit}</SubmitButton>
+            <SubmitButton busy={busy} disabled={busy || disabled}>{submit}</SubmitButton>
           </DialogFooter>
         </form>
       </DialogContent>

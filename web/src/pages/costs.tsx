@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { ConfirmDialog, DataList } from '@/components/app/common'
+import { ConfirmDialog, DataList, Status } from '@/components/app/common'
 import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
 import { SelectField, TextField } from '@/components/app/form'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -27,11 +26,11 @@ export function BuildingCosts({ buildingId }: { buildingId: string }) {
       <DataList rows={data} error={error} empty="Bu binada ek gider yok."
         columns={[
           { header: 'Gider', cell: (c) => <span className="font-medium">{c.description}</span> },
-          { header: 'Tutar', cell: (c) => <span className="tabular-nums">{formatMoney(c.amount)}</span> },
+          { header: 'Tutar', numeric: true, cell: (c) => <span className="tabular-nums">{formatMoney(c.amount)}</span> },
           { header: 'Dağıtım', cell: (c) => costSharings[c.sharing] },
           { header: 'Daireler', cell: (c) => (c.flatIds.length ? `${c.flatIds.length} daire` : 'Tümü') },
           { header: 'Tekrar', cell: (c) => (c.isRecurring ? 'Her dönem' : 'Bir kez') },
-          { header: 'Durum', cell: (c) => c.isEnabled ? <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">Açık</Badge> : <Badge variant="outline" className="bg-muted text-muted-foreground">Kapalı</Badge> },
+          { header: 'Durum', cell: (c) => c.isEnabled ? <Status tone="ok">Açık</Status> : <Status tone="idle">Kapalı</Status> },
         ]}
         actions={can ? (c) => (
           <Menu label={`${c.description} için işlemler`}>

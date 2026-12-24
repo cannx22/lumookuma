@@ -30,7 +30,7 @@ test('site, blok, bina, daire ve sayaç baştan sona yönetilir', async ({ page,
 
   // Sayaç ekleme, endeks, değişim
   const flat = page.getByRole('listitem', { name: 'Daire 1' })
-  await flat.getByRole('button', { name: 'Sayaç', exact: true }).click()
+  await flat.getByRole('button', { name: 'Daire 1 için sayaç ekle' }).click()
   await page.getByLabel('Sayaç no', { exact: true }).fill('12345678')
   await page.getByLabel('İlk endeks').fill('1.000,5')
   await page.getByRole('button', { name: 'Kaydet' }).click()
@@ -86,7 +86,8 @@ test('site, blok, bina, daire ve sayaç baştan sona yönetilir', async ({ page,
   // Silme
   await menu(page, 'Binalar', isMobile)
   await page.getByRole('link', { name: /Çınar Apartmanı/ }).click()
-  await page.getByRole('button', { name: 'Sil', exact: true }).click()
+  await page.getByRole('button', { name: 'Bina işlemleri' }).click()
+  await page.getByRole('menuitem', { name: 'Binayı sil' }).click()
   await page.getByRole('button', { name: 'Binayı sil' }).click()
   await expect(page.getByText('Bina silindi.')).toBeVisible()
   await expect(page.getByRole('link', { name: /Çınar Apartmanı/ })).toHaveCount(0)

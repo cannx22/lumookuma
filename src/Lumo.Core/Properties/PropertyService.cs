@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lumo.Core.Properties;
 
-public sealed record BuildingListItem(Guid Id, string Name, int FlatCount, int MeterCount, int ProblemCount);
+public sealed record BuildingListItem(Guid Id, string Name, int FlatCount, int MeterCount, int ProblemCount, int ModemCount, int ModemsOnline);
 /// <summary>"Binalar" listesinin satırı: ya tek bina ya da blokları içinde bir site.</summary>
-public sealed record PropertyListItem(Guid Id, bool IsSite, string Name, int CityId, int? DistrictId, int FlatCount, int MeterCount, int ProblemCount, IReadOnlyList<BuildingListItem> Blocks);
+public sealed record PropertyListItem(Guid Id, bool IsSite, string Name, int CityId, int? DistrictId, int FlatCount, int MeterCount, int ProblemCount, int ModemCount, int ModemsOnline, IReadOnlyList<BuildingListItem> Blocks);
 /// <summary>Seçim listeleri için: "Işık Sitesi, A Blok" veya "Çınar Apartmanı".</summary>
 public sealed record BuildingOption(Guid Id, string Name, Guid? SiteId, string? SiteName);
 public sealed record SiteDto(Guid Id, string Name, int CityId, int? DistrictId, string? Address, IReadOnlyList<BuildingListItem> Blocks);
@@ -22,7 +22,7 @@ public sealed record SaveBuilding(Guid? SiteId, string? Name, int CityId, int? D
     decimal GasUnitPrice, decimal WaterUnitPrice, decimal ServiceFee, int ManipulationRate, int SharedRate, int InvoiceDay, int? ReadingEveryDays, bool ResetViaNetworkLayer,
     int? Floors, int? FlatsPerFloor, float? FlatArea);
 
-public sealed class PropertyService(AppDb db, CurrentUser current, PackageService packages, RecordCloser closer)
+public sealed class PropertyService(AppDb db, CurrentUser current, PackageService packages, RecordCloser closer, TimeProvider clock)
 {
     public async Task<Page<PropertyListItem>> ListAsync(PageQuery q, CancellationToken ct)
     {
@@ -42,19 +42,23 @@ public sealed class PropertyService(AppDb db, CurrentUser current, PackageServic
         return new(page.Select(x =>
         {
             var own = buildings.Where(b => x.IsSite ? b.SiteId == x.Id : b.Item.Id == x.Id).Select(b => b.Item).ToList();
-            return new PropertyListItem(x.Id, x.IsSite, x.Name, x.CityId, x.DistrictId, own.Sum(b => b.FlatCount), own.Sum(b => b.MeterCount), own.Sum(b => b.ProblemCount), x.IsSite ? own : []);
+            return new PropertyListItem(x.Id, x.IsSite, x.Name, x.CityId, x.DistrictId, own.Sum(b => b.FlatCount), own.Sum(b => b.MeterCount), own.Sum(b => b.ProblemCount), own.Sum(b => b.ModemCount), own.Sum(b => b.ModemsOnline), x.IsSite ? own : []);
         }).ToList(), total);
     }
 
     public async Task<IReadOnlyList<BuildingOption>> OptionsAsync(CancellationToken ct) =>
         await db.Buildings.OrderBy(x => x.Site!.Name ?? x.Name).ThenBy(x => x.Name).Select(x => new BuildingOption(x.Id, x.Name, x.SiteId, x.Site!.Name)).ToListAsync(ct);
 
-    private async Task<List<(Guid? SiteId, BuildingListItem Item)>> ItemsAsync(IQueryable<Building> query, CancellationToken ct) =>
-        (await query.OrderBy(x => x.Name).Select(x => new
+    private async Task<List<(Guid? SiteId, BuildingListItem Item)>> ItemsAsync(IQueryable<Building> query, CancellationToken ct)
+    {
+        var online = clock.GetUtcNow().UtcDateTime - Modem.OnlineFor;
+        return (await query.OrderBy(x => x.Name).Select(x => new
         {
             x.SiteId, x.Id, x.Name, Flats = x.Flats.Count(f => f.DeletedAt == null),
-            Meters = db.Meters.Count(m => m.BuildingId == x.Id), Problems = db.Meters.Count(m => m.BuildingId == x.Id && m.IsDefective)
-        }).ToListAsync(ct)).Select(x => (x.SiteId, new BuildingListItem(x.Id, x.Name, x.Flats, x.Meters, x.Problems))).ToList();
+            Meters = db.Meters.Count(m => m.BuildingId == x.Id), Problems = db.Meters.Count(m => m.BuildingId == x.Id && m.IsDefective),
+            Modems = db.Modems.Count(m => m.BuildingId == x.Id), Online = db.Modems.Count(m => m.BuildingId == x.Id && m.HeartbeatAt > online)
+        }).ToListAsync(ct)).Select(x => (x.SiteId, new BuildingListItem(x.Id, x.Name, x.Flats, x.Meters, x.Problems, x.Modems, x.Online))).ToList();
+    }
 
     public async Task<SiteDto> GetSiteAsync(Guid id, CancellationToken ct)
     {

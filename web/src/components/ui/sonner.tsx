@@ -1,13 +1,19 @@
 "use client"
 
+import { useIsMobile } from "@/hooks/use-mobile"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-
+  // Telefonda ve bilgisayarda alttaki kaydet çubuğunu ve üstteki başlığı örtmesin.
+  const mobile = useIsMobile()
   return (
     <Sonner
       theme="light"
+      position={mobile ? "top-center" : "bottom-right"}
+      offset={{ bottom: 80, right: 32 }}
+      mobileOffset={{ top: 64 }}
+      visibleToasts={1}
       className="toaster group"
       icons={{
         success: (
@@ -28,6 +34,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
+          fontFamily: "inherit",
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",

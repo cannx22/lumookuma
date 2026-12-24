@@ -25,7 +25,7 @@ export function RolesPage() {
         columns={[
           { header: 'Rol', cell: (r) => <span className="font-medium">{r.name}</span> },
           { header: 'Yetki', cell: (r) => r.isSystem ? 'Tüm yetkiler' : `${r.permissions.length} yetki` },
-          { header: 'Kullanıcı', cell: (r) => r.userCount },
+          { header: 'Kullanıcı', numeric: true, cell: (r) => r.userCount },
         ]}
         actions={(r) => (
           <div className="flex justify-end gap-1">

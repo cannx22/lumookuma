@@ -1,55 +1,75 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, Check, CircleAlert, Gauge, ReceiptText, Router, Users } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { PageHeader, States } from '@/components/app/common'
+import { Meterbar, PageHeader, States } from '@/components/app/common'
+import { Button } from '@/components/ui/button'
 import { api, type Dashboard, type Me } from '@/lib/api'
-import { formatDate, formatMoney } from '@/lib/hooks'
+import { formatDate, formatMoney, formatNumber } from '@/lib/hooks'
 import { ResellerUsage } from './monitor'
 import { PackageCards } from './package'
 
-function Stat({ to, label, icon: Icon, value, note, alert }: { to: string; label: string; icon: typeof Users; value: ReactNode; note: string; alert?: boolean }) {
+const place = (x: { siteName: string | null; buildingName: string }) => (x.siteName ? `${x.siteName}, ${x.buildingName}` : x.buildingName)
+
+/** Bütün sayaçların bu dönemki durumu tek çubukta; her parça kendi listesine götürür. */
+function ReadingHealth({ d }: { d: Dashboard }) {
+  const read = Math.max(d.meters - d.defective - d.warnings - d.unread, 0)
+  const parts = [
+    { label: 'Okundu', value: read, bar: 'bg-primary', to: null },
+    { label: 'Uyarı veren', value: d.warnings, bar: 'bg-heat/70', to: '/sorunlu-sayaclar?durum=warning' },
+    { label: 'Okunamayan sayaç', value: d.defective, bar: 'bg-bad', to: '/sorunlu-sayaclar?durum=defective' },
+    { label: 'Bu dönem okunmayan', value: d.unread, bar: 'bg-[oklch(0.82_0.02_260)]', to: '/sorunlu-sayaclar?durum=unread' },
+  ]
   return (
-    <Link to={to} className="group grid content-start gap-3 rounded-2xl border bg-card p-5 transition-colors hover:border-primary/50">
-      <span className="flex items-center justify-between text-muted-foreground"><span className="flex items-center gap-2"><Icon className="size-4" />{label}</span><ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></span>
-      <span className={`text-3xl font-semibold tracking-tight tabular-nums ${alert ? 'text-destructive' : ''}`}>{value}</span>
-      <span className="text-sm text-muted-foreground">{note}</span>
-    </Link>
+    <section aria-label="Okuma durumu" className="grid gap-5 rounded-xl border p-5 sm:p-6">
+      <p className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-5xl font-semibold tracking-[-0.03em] tabular-nums">{formatNumber(read)}<span className="text-muted-foreground/60">/{formatNumber(d.meters)}</span></span>
+        <span className="text-lg text-muted-foreground">{read === d.meters ? 'sayacın hepsi bu dönem okundu' : 'sayaç bu dönem sorunsuz okundu'}</span>
+      </p>
+      <div aria-hidden className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-secondary">
+        {parts.filter((p) => p.value > 0).map((p) => <span key={p.label} className={`min-w-1.5 ${p.bar}`} style={{ flexGrow: p.value }} />)}
+      </div>
+      <ul className="-mx-2 grid grid-cols-2 gap-1 lg:grid-cols-4">
+        {parts.map((p) => {
+          const body = <><span className={`mt-1.5 size-2 shrink-0 rounded-full ${p.bar}`} /><span className="min-w-0"><span className="block text-sm text-muted-foreground">{p.label}</span><span className="block text-xl font-semibold tabular-nums">{formatNumber(p.value)}</span></span></>
+          return <li key={p.label}>{p.to
+            ? <Link to={p.to} className="group flex gap-2.5 rounded-lg px-2 py-1.5 hover:bg-muted">{body}<ChevronRight className="mt-1 ml-auto size-4 shrink-0 text-muted-foreground" /></Link>
+            : <span className="flex gap-2.5 px-2 py-1.5">{body}</span>}</li>
+        })}
+      </ul>
+    </section>
   )
 }
-
-const place = (x: { siteName: string | null; buildingName: string }) => (x.siteName ? `${x.siteName}, ${x.buildingName}` : x.buildingName)
 
 function ResellerHome({ me }: { me: Me }) {
   const { data: d, error } = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('GET', 'dashboard'), refetchInterval: (q) => (q.state.data?.active.length ? 3_000 : 20_000) })
   const can = (p: string) => me.permissions.includes(p)
-  const problems = d ? d.defective + d.warnings : 0
   return (
     <States error={error} loading={!d}>
       {d && <>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat to="/sorunlu-sayaclar?durum=defective" icon={CircleAlert} label="Okunamayan sayaç" value={d.defective} alert={d.defective > 0} note={d.warnings ? `${d.warnings} sayaçta da uyarı var` : 'Uyarı veren sayaç yok'} />
-          <Stat to="/sorunlu-sayaclar?durum=unread" icon={Gauge} label="Bu dönem okunmayan" value={d.unread} note={`${d.meters} sayaç içinde`} />
-          {can('modems.view') && <Stat to="/modemler" icon={Router} label="Çevrimiçi modem" value={<>{d.modemsOnline}<span className="text-lg font-normal text-muted-foreground"> / {d.modems}</span></>} note={d.modemsWaiting ? `${d.modemsWaiting} modem ilk bağlantısını bekliyor` : `Son 24 saatte ${d.readingsLastDay} okuma`} />}
-          {can('terms.view') && <Stat to="/donemler" icon={ReceiptText} label="Onay bekleyen dönem" value={d.waitingTermCount} note={d.waitingTermCount ? 'Kontrol edip onaylayın' : 'Bekleyen dönem yok'} />}
-        </div>
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <Panel title="Süren okumalar" empty={d.active.length === 0 && 'Şu anda okunan bina yok.'}>
+        {d.meters > 0 ? <ReadingHealth d={d} /> : (
+          <section className="grid justify-items-start gap-4 rounded-xl border p-6">
+            <div><h2 className="text-lg font-semibold">Binanızı ekleyerek başlayın</h2><p className="mt-1 max-w-prose text-muted-foreground">Binayı ve dairelerini oluşturun, sayaçları girin, sonra binanın sayfasından modemini bağlayın. Okuma kendiliğinden başlar.</p></div>
+            {can('buildings.create') && <Button asChild><Link to="/binalar/yeni"><Plus />Bina ekle</Link></Button>}
+          </section>
+        )}
+        {d.active.length + d.waitingTerms.length === 0 ? d.meters > 0 && <p className="text-muted-foreground">Şu anda süren okuma veya onay bekleyen dönem yok. Son 24 saatte {formatNumber(d.readingsLastDay)} okuma yapıldı.</p> : <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Panel title="Süren okumalar" note={can('modems.view') && <Link to="/modemler" className="underline-offset-4 hover:underline">{d.modemsOnline} / {d.modems} modem çevrimiçi</Link>} empty={d.active.length === 0 && `Şu anda okunan bina yok. Son 24 saatte ${formatNumber(d.readingsLastDay)} okuma yapıldı.`}>
             {d.active.map((a) => (
               <li key={a.buildingId}>
-                <Link to={`/binalar/${a.buildingId}`} className="grid gap-2 px-5 py-3 hover:bg-muted/50">
+                <Link to={`/binalar/${a.buildingId}`} className="grid gap-2 px-5 py-3 hover:bg-muted">
                   <span className="flex justify-between gap-3"><span className="font-medium">{place(a)}</span><span className="tabular-nums">{a.done + a.failed} / {a.total}</span></span>
-                  <span role="progressbar" aria-label={`${a.buildingName} okuması`} aria-valuenow={a.done + a.failed} aria-valuemin={0} aria-valuemax={a.total} className="h-2 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${((a.done + a.failed) / a.total) * 100}%` }} /></span>
+                  <Meterbar label={`${a.buildingName} okuması`} value={a.done + a.failed} max={a.total} />
                   <span className="text-sm text-muted-foreground">{a.modemOnline ? (a.currentMeter ? `${a.currentMeter} okunuyor` : 'Sırada') : 'Modem çevrimdışı, bağlanınca devam eder'}{a.failed > 0 && `, ${a.failed} sayaç okunamadı`}</span>
                 </Link>
               </li>
             ))}
           </Panel>
           {can('terms.view') && (
-            <Panel title="Onay bekleyen dönemler" empty={d.waitingTerms.length === 0 && 'Onay bekleyen dönem yok.'}>
+            <Panel title="Onay bekleyen dönemler" note={d.waitingTermCount > d.waitingTerms.length && <Link to="/donemler" className="underline-offset-4 hover:underline">Tümü ({d.waitingTermCount})</Link>} empty={d.waitingTerms.length === 0 && 'Onay bekleyen dönem yok.'}>
               {d.waitingTerms.map((t) => (
                 <li key={t.id}>
-                  <Link to={`/donemler/${t.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-muted/50">
+                  <Link to={`/donemler/${t.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-muted">
                     <span><span className="font-medium">{t.name}</span><span className="block text-sm text-muted-foreground">{place(t)}, {formatDate(t.createdAt)}</span></span>
                     <span className="tabular-nums">{t.invoiceTotal ? formatMoney(t.invoiceTotal) : ''}</span>
                   </Link>
@@ -57,18 +77,17 @@ function ResellerHome({ me }: { me: Me }) {
               ))}
             </Panel>
           )}
-        </div>
-        {d.meters > 0 && problems + d.unread === 0 && <p className="flex items-center gap-2 text-muted-foreground"><Check className="size-4 text-primary" />Bütün sayaçlar bu dönem okundu.</p>}
+        </div>}
       </>}
     </States>
   )
 }
 
-function Panel({ title, empty, children }: { title: string; empty: string | false; children: ReactNode }) {
+function Panel({ title, note, empty, children }: { title: string; note?: ReactNode; empty: string | false; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-2xl border bg-card">
-      <h2 className="border-b px-5 py-3 font-semibold">{title}</h2>
-      {empty ? <p className="px-5 py-6 text-muted-foreground">{empty}</p> : <ul className="divide-y">{children}</ul>}
+    <section className="overflow-hidden rounded-xl border">
+      <div className="flex items-baseline justify-between gap-3 px-5 pt-4 pb-2"><h2 className="font-semibold">{title}</h2>{note && <span className="text-sm text-muted-foreground">{note}</span>}</div>
+      {empty ? <p className="px-5 pt-1 pb-5 text-muted-foreground">{empty}</p> : <ul className="divide-y border-t">{children}</ul>}
     </section>
   )
 }
@@ -78,8 +97,8 @@ export function HomePage({ me }: { me: Me }) {
     <>
       <PageHeader title={me.isActing ? me.resellerName! : `Merhaba, ${me.fullName}`} />
       {me.resellerId && me.permissions.includes('buildings.view') && <ResellerHome me={me} />}
-      {me.resellerId && <section className="grid gap-3"><h2 className="text-lg font-semibold">Paketiniz</h2><PackageCards /></section>}
-      {!me.resellerId && me.permissions.includes('resellers.view') && <ResellerUsage />}
+      {me.resellerId && <section className="grid gap-3"><h2 className="font-semibold">Paketiniz</h2><PackageCards /></section>}
+      {!me.resellerId && me.permissions.includes('resellers.view') && <ResellerUsage me={me} />}
     </>
   )
 }

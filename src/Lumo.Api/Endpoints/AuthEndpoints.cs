@@ -45,18 +45,20 @@ public static class AuthEndpoints
         }).AnyUser(true);
         g.MapGet("/me", (CurrentUser u) => new
         {
-            id = u.UserId, u.FullName, u.Email, u.Kind, u.MustChangePassword, u.ResellerId, u.ResellerName, u.IsActing, permissions = u.Permissions.Order()
+            id = u.UserId, u.FullName, u.Email, u.Kind, u.MustChangePassword, u.ResellerId, u.ResellerName, u.IsActing, u.CanSwitch, permissions = u.Permissions.Order()
         }).AnyUser(true);
         g.MapPost("/change-password", async (ChangePasswordRequest r, AuthService auth, CancellationToken ct) =>
         {
             await auth.ChangePasswordAsync(r.CurrentPassword, r.NewPassword, ct);
             return Results.NoContent();
         }).AnyUser(true).RequireRateLimiting("auth");
+        // Bayi hesabındayken de başka bayiye geçilebilsin diye yetki, etkin yetkilerden değil yöneticinin kendi rolünden denetlenir (AuthService).
+        g.MapGet("/resellers", (AuthService auth, CancellationToken ct) => auth.SwitchTargetsAsync(ct)).AnyUser();
         g.MapPost("/switch-reseller", async (SwitchRequest r, AuthService auth, CancellationToken ct) =>
         {
             await auth.SwitchResellerAsync(r.ResellerId, ct);
             return Results.NoContent();
-        }).Require(Permissions.ResellersSwitch);
+        }).AnyUser();
         g.MapDelete("/switch-reseller", async (AuthService auth, CancellationToken ct) =>
         {
             await auth.EndSwitchAsync(ct);

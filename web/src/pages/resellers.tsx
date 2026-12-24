@@ -1,8 +1,8 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, LogIn, MoreHorizontal, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ActiveBadge, ConfirmDialog, CredentialsDialog, DataList, PageHeader, SearchBox, Section } from '@/components/app/common'
+import { ActiveBadge, ConfirmDialog, CredentialsDialog, DataList, FormBar, PageHeader, SearchBox, Section } from '@/components/app/common'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -11,11 +11,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { accountTypes, api, resellerTypes, type Paged, type Reseller, type ResellerListItem } from '@/lib/api'
 import { PackageDialog } from './package'
-import { useCan, useCities, useDebounced, useSubmit } from '@/lib/hooks'
+import { useCan, useCities, useDebounced, useSubmit, useSwitch } from '@/lib/hooks'
 
 export function ResellersPage() {
   const can = useCan()
-  const qc = useQueryClient()
+  const account = useSwitch()
   const navigate = useNavigate()
   const { data: cities } = useCities()
   const [search, setSearch] = useState('')
@@ -43,19 +43,21 @@ export function ResellersPage() {
           { header: 'Bayi', cell: (r) => <><div className="font-medium">{r.name}</div><div className="text-muted-foreground">{resellerTypes[r.type]}</div></> },
           { header: 'İl', cell: (r) => cities?.find((c) => c.id === r.cityId)?.name ?? '' },
           { header: 'Yetkili', cell: (r) => <><div>{r.contactName}</div><div className="text-muted-foreground">{r.contactPhone}</div></> },
-          { header: 'Kullanıcı', cell: (r) => r.userCount },
+          { header: 'Kullanıcı', numeric: true, cell: (r) => r.userCount },
           { header: 'Durum', cell: (r) => <ActiveBadge active={r.isActive} /> },
         ]}
         actions={(r) => (
+          <div className="flex items-center justify-end gap-1">
+          {can('resellers.switch') && <Button size="sm" variant="outline" disabled={account.busy} aria-label={`${r.name} hesabına geç`} onClick={() => account.to(r.id)}><LogIn />Hesaba geç</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`${r.name} için işlemler`}><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {can('resellers.switch') && <DropdownMenuItem onSelect={() => run(() => api('POST', 'auth/switch-reseller', { resellerId: r.id }), async () => { navigate('/'); await qc.resetQueries() })}><LogIn />Bayi hesabına geç</DropdownMenuItem>}
               {can('resellers.update') && <DropdownMenuItem onSelect={() => navigate(`/bayiler/${r.id}`)}><Pencil />Düzenle</DropdownMenuItem>}
               {can('resellers.update') && <DropdownMenuItem onSelect={() => setPackaging(r)}><Package />Paket ve abonelik</DropdownMenuItem>}
               {can('resellers.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Sil</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         )} />
       {packaging && <PackageDialog reseller={packaging} onClose={() => setPackaging(null)} />}
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} busy={busy} title="Bayi silinsin mi?" confirm="Bayiyi sil"
@@ -155,10 +157,10 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
         </Section>
       </fieldset>
       {!readOnly && (
-        <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0">
+        <FormBar>
           {!own && <Button type="button" variant="outline" asChild><Link to="/bayiler">Vazgeç</Link></Button>}
           <SubmitButton busy={busy}>{r ? 'Kaydet' : 'Bayiyi oluştur'}</SubmitButton>
-        </div>
+        </FormBar>
       )}
       <CredentialsDialog value={credentials} onClose={() => navigate('/bayiler')} />
     </form>

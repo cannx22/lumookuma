@@ -18,17 +18,20 @@ public sealed class CurrentUser
     public string? ResellerName { get; private set; }
     /// <summary>Sistem yöneticisi bir bayi hesabına geçmiş durumda.</summary>
     public bool IsActing { get; private set; }
+    /// <summary>Bayi hesapları arasında geçebilir. Bir bayi hesabındayken yetkiler bayininkidir; bu bilgi yöneticinin kendi rolünden gelir.</summary>
+    public bool CanSwitch { get; private set; }
     public IReadOnlySet<string> Permissions { get; private set; } = new HashSet<string>();
 
     public Guid RequireReseller() => ResellerId ?? throw AppException.Rule("no_reseller", "Bu işlem için önce bir bayi hesabına geçin.");
 
     public bool Has(string permission) => Permissions.Contains(permission);
 
-    public void Set(Session s, IReadOnlySet<string> permissions, bool fullAccess, Guid? resellerId, string? resellerName, bool acting)
+    public void Set(Session s, IReadOnlySet<string> permissions, bool fullAccess, Guid? resellerId, string? resellerName, bool acting, bool canSwitch)
     {
         (IsAuthenticated, UserId, SessionId, Kind) = (true, s.UserId, s.Id, s.User.Kind);
         (FullName, Email, MustChangePassword) = (s.User.FullName, s.User.Email, s.User.MustChangePassword);
         (Permissions, IsFullAccess, ResellerId, ResellerName, IsActing) = (permissions, fullAccess, resellerId, resellerName, acting);
+        CanSwitch = canSwitch;
     }
 
     /// <summary>Kimse kendisinde olmayan bir yetkiyi başkasına veremez veya kendinden yetkili birini yönetemez.</summary>

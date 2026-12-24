@@ -1,13 +1,25 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Instrument Sans Variable', sans-serif;
+    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+    --color-ok: var(--ok);
+    --color-ok-soft: var(--ok-soft);
+    --color-warn: var(--warn);
+    --color-warn-soft: var(--warn-soft);
+    --color-bad: var(--bad);
+    --color-bad-soft: var(--bad-soft);
+    --color-heat: var(--heat);
+    --color-hot: var(--hot);
+    --color-cold: var(--cold);
+    --color-ink: var(--ink);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,40 +61,53 @@
 }
 
 :root {
-    --background: oklch(0.982 0.004 185);
-    --foreground: oklch(0.23 0.02 200);
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.22 0.035 265);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.23 0.02 200);
+    --card-foreground: oklch(0.22 0.035 265);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.23 0.02 200);
-    --primary: oklch(0.475 0.082 188);
-    --primary-foreground: oklch(0.99 0.005 185);
-    --secondary: oklch(0.955 0.012 185);
-    --secondary-foreground: oklch(0.32 0.04 195);
-    --muted: oklch(0.962 0.007 185);
-    --muted-foreground: oklch(0.5 0.02 200);
-    --accent: oklch(0.945 0.02 185);
-    --accent-foreground: oklch(0.32 0.05 192);
-    --destructive: oklch(0.56 0.2 27);
-    --border: oklch(0.91 0.009 190);
-    --input: oklch(0.87 0.012 190);
-    --ring: oklch(0.6 0.09 188);
-    --chart-1: oklch(0.475 0.082 188);
-    --chart-2: oklch(0.78 0.14 78);
-    --chart-3: oklch(0.6 0.12 235);
-    --chart-4: oklch(0.63 0.16 25);
-    --chart-5: oklch(0.55 0.03 210);
-    --sidebar: oklch(0.265 0.032 200);
-    --sidebar-foreground: oklch(0.88 0.015 190);
-    --sidebar-primary: oklch(0.8 0.13 80);
-    --sidebar-primary-foreground: oklch(0.25 0.03 200);
-    --sidebar-accent: oklch(0.34 0.042 198);
-    --sidebar-accent-foreground: oklch(0.99 0.005 185);
-    --sidebar-border: oklch(0.35 0.03 200);
-    --sidebar-ring: oklch(0.7 0.09 188);
-    --radius: 0.7rem;
-}
+    --popover-foreground: oklch(0.22 0.035 265);
+    --primary: oklch(0.47 0.2 264);
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.955 0.012 262);
+    --secondary-foreground: oklch(0.32 0.05 264);
+    --muted: oklch(0.968 0.006 260);
+    --muted-foreground: oklch(0.5 0.03 262);
+    --accent: oklch(0.95 0.025 263);
+    --accent-foreground: oklch(0.4 0.17 264);
+    --destructive: oklch(0.54 0.2 25);
+    --border: oklch(0.918 0.009 260);
+    --input: oklch(0.87 0.014 260);
+    --ring: oklch(0.62 0.17 264);
+    --chart-1: var(--primary);
+    --chart-2: var(--heat);
+    --chart-3: var(--cold);
+    --chart-4: var(--hot);
+    --chart-5: oklch(0.55 0.03 262);
 
+    /* Durum renkleri: yazı rengi ve açık zemini. */
+    --ok: oklch(0.47 0.11 158);
+    --ok-soft: oklch(0.955 0.035 160);
+    --warn: oklch(0.49 0.11 65);
+    --warn-soft: oklch(0.955 0.05 85);
+    --bad: oklch(0.5 0.19 25);
+    --bad-soft: oklch(0.955 0.025 20);
+    /* Ölçülen şey: ısı turuncu, sıcak su gül, soğuk su mavi. */
+    --heat: oklch(0.65 0.19 42);
+    --hot: oklch(0.6 0.19 10);
+    --cold: oklch(0.6 0.14 235);
+    --ink: oklch(0.25 0.09 266);
+
+    --sidebar: oklch(0.968 0.006 260);
+    --sidebar-foreground: oklch(0.4 0.035 262);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: oklch(1 0 0);
+    --sidebar-accent: oklch(0.925 0.012 260);
+    --sidebar-accent-foreground: oklch(0.22 0.035 265);
+    --sidebar-border: oklch(0.918 0.009 260);
+    --sidebar-ring: var(--ring);
+    --radius: 0.625rem;
+}
 
 @layer base {
   button:not(:disabled), [role="button"] { cursor: pointer; }
@@ -90,9 +115,15 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
     }
   html {
     @apply font-sans;
     }
+}
+
+/* Giriş ekranındaki sayaç: rakamlar bir kez döner ve durur. */
+@keyframes roll { from { transform: translateY(0) } }
+@media (prefers-reduced-motion: no-preference) {
+  .roll { animation: roll 2.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
 }

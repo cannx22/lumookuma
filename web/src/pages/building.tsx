@@ -2,17 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Gauge, History, Pencil, PencilLine, Plus, RadioTower, Repeat2, Split, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { BackLink, ConfirmDialog, PageHeader, SearchBox, States } from '@/components/app/common'
+import { BackLink, ConfirmDialog, MeterMark, PageHeader, Register, SearchBox, States, Status } from '@/components/app/common'
 import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
 import { SelectField, TextField } from '@/components/app/form'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, flatTypes, meterTypes, options, readingSources, rooms, sharings, type Building, type Flat, type Meter, type MeterType, type Reading, type Sharing } from '@/lib/api'
 import { formatDate, formatNumber, inputNumber, sendNumber, useCan, useSubmit } from '@/lib/hooks'
-import { BuildingModems, ReadingBar } from './modems'
+import { BuildingModems, ModemSummary, ReadingBar } from './modems'
 import { BuildingCosts } from './costs'
 import { ExcelMenu } from './sheets'
 import { OwnerTerms } from './terms'
@@ -39,13 +38,16 @@ export function BuildingPage() {
       <States error={error} loading={!b}>
         {b && <>
           <PageHeader title={b.name} description={`${b.flatCount} daire, ${b.meterCount} sayaç`}>
-            {can('buildings.delete') && <Button variant="outline" onClick={() => setDeleting(true)}><Trash2 />Sil</Button>}
             {can('buildings.update') && <Button asChild variant="outline"><Link to={`/binalar/${id}/duzenle`}><Pencil />Düzenle</Link></Button>}
             <ExcelMenu path={`buildings/${b.id}`} />
+            {can('buildings.delete') && <Menu label="Bina işlemleri"><DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}><Trash2 />Binayı sil</DropdownMenuItem></Menu>}
           </PageHeader>
-          <ReadingBar buildingId={b.id} />
+          <div className={`grid divide-y rounded-xl border lg:divide-x lg:divide-y-0 ${can('modems.view') ? 'lg:grid-cols-[1.4fr_1fr]' : ''}`}>
+            <ReadingBar buildingId={b.id} />
+            {can('modems.view') && <ModemSummary building={b} onManage={() => setQuery({ sekme: 'modemler' }, { replace: true })} />}
+          </div>
           <Tabs value={query.get('sekme') ?? 'daireler'} onValueChange={(sekme) => setQuery(sekme === 'daireler' ? {} : { sekme }, { replace: true })} className="gap-5">
-            <TabsList className="max-w-full justify-start overflow-x-auto">
+            <TabsList>
               <TabsTrigger value="daireler">Daireler</TabsTrigger>
               {can('terms.view') && <TabsTrigger value="donemler">Dönemler</TabsTrigger>}
               {can('terms.view') && <TabsTrigger value="giderler">Giderler</TabsTrigger>}
@@ -66,11 +68,14 @@ export function BuildingPage() {
 }
 
 export function MeterState({ meter: m }: { meter: Meter }) {
-  if (m.isDefective) return <Badge variant="outline" className="border-red-200 bg-red-50 whitespace-normal text-red-800">{m.problem ?? 'Okunamadı'}</Badge>
-  if (m.problem) return <Badge variant="outline" className="border-amber-300 bg-amber-50 whitespace-normal text-amber-900">{m.problem}</Badge>
-  if (m.lastIndex === null) return <Badge variant="outline" className="text-muted-foreground">Hiç okunmadı</Badge>
-  return <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">Okundu</Badge>
+  if (m.isDefective) return <Status tone="bad">{m.problem ?? 'Okunamadı'}</Status>
+  if (m.problem) return <Status tone="warn">{m.problem}</Status>
+  if (m.lastIndex === null) return <Status tone="idle">Hiç okunmadı</Status>
+  return <Status tone="ok">Okundu</Status>
 }
+
+const ledger = 'md:grid-cols-[14rem_1fr] md:gap-x-6'
+const meterGrid = 'md:grid md:grid-cols-[minmax(8.5rem,1.3fr)_5.5rem_5.5rem_5.5rem_minmax(8.5rem,1.2fr)_auto] md:gap-x-4'
 
 function Flats({ buildingId }: { buildingId: string }) {
   const can = useCan()
@@ -89,57 +94,62 @@ function Flats({ buildingId }: { buildingId: string }) {
   }, [data, search, only])
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="flex flex-wrap gap-3 sm:items-start">
         <SearchBox value={search} onChange={setSearch} placeholder="Daire, sakin veya sayaç no ara" />
-        <SelectField label="Sayaçları süz" className="[&>label]:sr-only sm:w-52" value={only} onChange={setOnly} emptyLabel="Tüm sayaçlar" options={[{ value: 'problem', label: 'Yalnız sorunlular' }, ...options(meterTypes)]} />
-        {can('flats.create') && <Button className="sm:ml-auto" onClick={() => setModal({ kind: 'flat', flat: null })}><Plus />Daire ekle</Button>}
+        <SelectField label="Sayaçları süz" className="min-w-0 flex-1 [&>label]:sr-only sm:w-52 sm:flex-none" value={only} onChange={setOnly} emptyLabel="Tüm sayaçlar" options={[{ value: 'problem', label: 'Yalnız sorunlular' }, ...options(meterTypes)]} />
+        {can('flats.create') && <Button variant="outline" className="h-10 sm:ml-auto" onClick={() => setModal({ kind: 'flat', flat: null })}><Plus />Daire ekle</Button>}
       </div>
       <States error={error} loading={!rows} empty={rows?.length === 0 && (search || only ? 'Aramanıza uyan daire yok.' : 'Bu binada henüz daire yok.')}>
-        <ul className="grid gap-3">
-          {rows?.map((f) => (
-            <li key={f.id} aria-label={`Daire ${f.number}`} className="overflow-hidden rounded-xl border bg-card">
-              <div className="flex items-center gap-3 bg-muted/40 px-4 py-2.5">
-                <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <span className="font-semibold">{flatTypes[f.type]} {f.number}</span>
-                  <span className="truncate">{f.occupantName}</span>
-                  <span className="text-sm text-muted-foreground">{formatNumber(f.floorArea)} m²{f.isIncludedInShared ? '' : ', ortak gidere dahil değil'}</span>
-                </span>
-                {can('meters.create') && <Button size="sm" variant="ghost" onClick={() => setModal({ kind: 'meter', flat: f, meter: null })}><Plus />Sayaç</Button>}
-                {(can('flats.update') || can('flats.delete')) && (
-                  <Menu label={`Daire ${f.number} için işlemler`}>
-                    {can('flats.update') && <DropdownMenuItem onSelect={() => setModal({ kind: 'flat', flat: f })}><Pencil />Düzenle</DropdownMenuItem>}
-                    {can('flats.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setModal({ kind: 'delete-flat', flat: f })}><Trash2 />Sil</DropdownMenuItem>}
-                  </Menu>
-                )}
-              </div>
-              {f.meters.map((m) => (
-                <div key={m.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-t px-4 py-2.5 md:grid-cols-[minmax(9rem,1.2fr)_repeat(3,minmax(5rem,1fr))_minmax(9rem,1.3fr)_minmax(6rem,1.2fr)_auto]">
-                  <div><div className="font-medium tabular-nums">{m.number}</div><div className="text-sm text-muted-foreground">{meterTypes[m.type]}{m.isExempt && ', muaf'}{m.sharing !== 'none' && `, ${sharings[m.sharing].toLocaleLowerCase('tr')}`}</div></div>
-                  <div className="col-span-2 grid grid-cols-3 gap-3 text-sm max-md:order-last md:contents">
-                    <Cell label="İlk endeks">{formatNumber(m.firstIndex)}</Cell>
-                    <Cell label="Son endeks">{formatNumber(m.lastIndex)}</Cell>
-                    <Cell label="Tüketim">{formatNumber(m.usage)}{m.carriedUsage > 0 && <span className="block text-xs text-muted-foreground">{formatNumber(m.carriedUsage)} eski sayaçtan</span>}</Cell>
+        <div className="overflow-hidden rounded-xl border">
+          <div aria-hidden className={`hidden border-b bg-muted/70 px-5 py-2 text-xs font-medium text-muted-foreground md:grid ${ledger}`}><span>Daire</span><span className={meterGrid}><span>Sayaç</span><span className="text-right">İlk endeks</span><span className="text-right">Son endeks</span><span className="text-right">Tüketim</span><span>Durum</span><span className="w-9" /></span></div>
+          <ul className="divide-y">
+            {rows?.map((f) => (
+              <li key={f.id} aria-label={`Daire ${f.number}`} className={`md:grid md:px-5 ${ledger}`}>
+                <div className="flex items-start gap-1 max-md:bg-muted/50 max-md:px-4 max-md:py-2 md:py-3">
+                  <div className="min-w-0 flex-1 max-md:py-1.5">
+                    <div className="font-semibold">{flatTypes[f.type]} {f.number}</div>
+                    {f.occupantName && <div className="truncate" title={f.occupantName}>{f.occupantName}</div>}
+                    <div className="text-sm text-muted-foreground">{formatNumber(f.floorArea)} m²{f.isIncludedInShared ? '' : ', ortak gidere dahil değil'}</div>
                   </div>
-                  <div className="col-span-2 text-sm text-muted-foreground max-md:order-last md:col-span-1">{m.termLastReadingAt ? formatDate(m.termLastReadingAt, true) : 'Okuma yok'}</div>
-                  <div className="max-md:order-last max-md:col-span-2"><MeterState meter={m} /></div>
-                  <Menu label={`${m.number} sayacı için işlemler`}>
-                    <DropdownMenuItem onSelect={() => setModal({ kind: 'history', flat: f, meter: m })}><History />Okuma geçmişi</DropdownMenuItem>
-                    {can('readings.start') && m.method === 'modem' && <DropdownMenuItem onSelect={() => read.run(() => api('POST', `buildings/${buildingId}/reading`, { meterId: m.id }), undefined, 'Sayaç okuma sırasına alındı.')}><RadioTower />Şimdi oku</DropdownMenuItem>}
-                    {can('meters.set-index') && <DropdownMenuItem onSelect={() => setModal({ kind: 'index', flat: f, meter: m })}><Gauge />Endeks gir</DropdownMenuItem>}
-                    {can('meters.update') && <>
-                      {m.type === 'calorimeter' && <DropdownMenuItem onSelect={() => setModal({ kind: 'sharing', flat: f, meter: m })}><Split />Paylaşım tipi</DropdownMenuItem>}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => setModal({ kind: 'meter', flat: f, meter: m })}><PencilLine />Bilgileri düzelt</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setModal({ kind: 'replace', flat: f, meter: m })}><Repeat2 />Sayaç değişti</DropdownMenuItem>
-                    </>}
-                    {can('meters.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setModal({ kind: 'delete-meter', flat: f, meter: m })}><Trash2 />Sil</DropdownMenuItem>}
-                  </Menu>
+                  {(can('meters.create') || can('flats.update') || can('flats.delete')) && (
+                    <Menu label={`Daire ${f.number} için işlemler`}>
+                      {can('meters.create') && <DropdownMenuItem onSelect={() => setModal({ kind: 'meter', flat: f, meter: null })}><Plus />Sayaç ekle</DropdownMenuItem>}
+                      {can('flats.update') && <DropdownMenuItem onSelect={() => setModal({ kind: 'flat', flat: f })}><Pencil />Düzenle</DropdownMenuItem>}
+                      {can('flats.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setModal({ kind: 'delete-flat', flat: f })}><Trash2 />Sil</DropdownMenuItem>}
+                    </Menu>
+                  )}
                 </div>
-              ))}
-              {f.meters.length === 0 && <p className="border-t px-4 py-3 text-sm text-muted-foreground">Sayaç yok</p>}
-            </li>
-          ))}
-        </ul>
+                <div className="divide-y divide-border/60">
+                  {f.meters.map((m) => (
+                    <div key={m.id} className={`items-center py-2.5 max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-2 max-md:px-4 ${meterGrid}`}>
+                      <div className="flex gap-2.5"><span className="mt-1"><MeterMark type={m.type} /></span><div className="min-w-0"><div className="font-medium tabular-nums">{m.number}</div><div className="text-sm text-muted-foreground">{meterTypes[m.type]}{m.isExempt && ', muaf'}{m.sharing !== 'none' && `, ${sharings[m.sharing].toLocaleLowerCase('tr')}`}</div></div></div>
+                      <div className="col-span-2 grid grid-cols-3 gap-3 max-md:order-last md:contents">
+                        <Cell label="İlk endeks"><Register value={m.firstIndex} className="text-muted-foreground" /></Cell>
+                        <Cell label="Son endeks"><Register value={m.lastIndex} className="font-medium" /></Cell>
+                        <Cell label="Tüketim"><Register value={m.usage} className="font-medium" />{m.carriedUsage > 0 && <span className="block text-xs text-muted-foreground">{formatNumber(m.carriedUsage)} eski sayaçtan</span>}</Cell>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:order-last max-md:col-span-2 md:grid"><MeterState meter={m} />{m.termLastReadingAt && <span className="text-xs text-muted-foreground">{formatDate(m.termLastReadingAt, true)}</span>}</div>
+                      <Menu label={`${m.number} sayacı için işlemler`}>
+                        <DropdownMenuItem onSelect={() => setModal({ kind: 'history', flat: f, meter: m })}><History />Okuma geçmişi</DropdownMenuItem>
+                        {can('readings.start') && m.method === 'modem' && <DropdownMenuItem onSelect={() => read.run(() => api('POST', `buildings/${buildingId}/reading`, { meterId: m.id }), undefined, 'Sayaç okuma sırasına alındı.')}><RadioTower />Şimdi oku</DropdownMenuItem>}
+                        {can('meters.set-index') && <DropdownMenuItem onSelect={() => setModal({ kind: 'index', flat: f, meter: m })}><Gauge />Endeks gir</DropdownMenuItem>}
+                        {can('meters.update') && <>
+                          {m.type === 'calorimeter' && <DropdownMenuItem onSelect={() => setModal({ kind: 'sharing', flat: f, meter: m })}><Split />Paylaşım tipi</DropdownMenuItem>}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onSelect={() => setModal({ kind: 'meter', flat: f, meter: m })}><PencilLine />Bilgileri düzelt</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setModal({ kind: 'replace', flat: f, meter: m })}><Repeat2 />Sayaç değişti</DropdownMenuItem>
+                        </>}
+                        {can('meters.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setModal({ kind: 'delete-meter', flat: f, meter: m })}><Trash2 />Sil</DropdownMenuItem>}
+                      </Menu>
+                    </div>
+                  ))}
+                  {f.meters.length === 0 && <div className="flex h-full items-center px-4 py-3 text-sm text-muted-foreground md:px-0">{can('meters.create') && !only && !search
+                    ? <Button size="sm" variant="ghost" className="-ml-3 text-primary" aria-label={`Daire ${f.number} için sayaç ekle`} onClick={() => setModal({ kind: 'meter', flat: f, meter: null })}><Plus />Sayaç ekle</Button> : 'Sayaç yok'}</div>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       </States>
       {modal?.kind === 'flat' && <FlatDialog buildingId={buildingId} flat={modal.flat} area={data?.at(-1)?.floorArea} onClose={close} />}
       {modal?.kind === 'meter' && <MeterDialog flat={modal.flat} meter={modal.meter} onClose={close} />}
@@ -157,7 +167,7 @@ function Flats({ buildingId }: { buildingId: string }) {
   )
 }
 
-const Cell = ({ label, children }: { label: string; children: ReactNode }) => <div className="tabular-nums"><div className="text-xs text-muted-foreground">{label}</div><div>{children}</div></div>
+const Cell = ({ label, children }: { label: string; children: ReactNode }) => <div className="md:text-right"><div className="text-xs text-muted-foreground md:hidden">{label}</div>{children}</div>
 
 function FlatDialog({ buildingId, flat, area, onClose }: { buildingId: string; flat: Flat | null; area?: number; onClose: () => void }) {
   const { busy, errors, run } = useSubmit(refresh)
@@ -263,7 +273,7 @@ function HistoryDialog({ meter: m, onClose }: { meter: Meter; onClose: () => voi
             {data?.map((r, i) => (
               <li key={i} className="flex items-baseline justify-between gap-3 py-2">
                 <span className="grid"><span>{formatDate(r.at, true)}</span><span className="text-muted-foreground">{readingSources[r.source]}{r.meterNumber !== m.number && `, sayaç ${r.meterNumber}`}{r.flowTemp !== null && `, gidiş ${formatNumber(r.flowTemp)}°, dönüş ${formatNumber(r.returnTemp)}°`}</span></span>
-                <span className="font-medium tabular-nums">{formatNumber(r.index)}</span>
+                <Register value={r.index} className="font-medium" />
               </li>
             ))}
           </ul>

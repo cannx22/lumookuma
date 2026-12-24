@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Building2, CalendarClock, Gauge } from 'lucide-react'
 import { useState } from 'react'
+import { Meterbar } from '@/components/app/common'
 import { SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -17,17 +17,13 @@ export function subscriptionText(p: Package) {
   return null
 }
 
-function Usage({ icon: Icon, label, used, limit }: { icon: typeof Gauge; label: string; used: number; limit: number | null }) {
-  const ratio = limit ? Math.min(used / limit, 1) : 0
+function Usage({ label, used, limit }: { label: string; used: number; limit: number | null }) {
+  const ratio = limit ? used / limit : 0
   return (
-    <div className="grid gap-3 rounded-2xl border bg-card p-5">
-      <span className="flex items-center gap-2 text-muted-foreground"><Icon className="size-4" />{label}</span>
-      <span className="text-3xl font-semibold tracking-tight tabular-nums">{used}<span className="text-lg font-normal text-muted-foreground">{limit === null ? ' / sınırsız' : ` / ${limit}`}</span></span>
-      {limit !== null && (
-        <div role="progressbar" aria-label={`${label} kullanımı`} aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit} className="h-2 overflow-hidden rounded-full bg-muted">
-          <div className={`h-full rounded-full ${ratio >= 1 ? 'bg-destructive' : ratio >= 0.8 ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${ratio * 100}%` }} />
-        </div>
-      )}
+    <div className="grid content-start gap-2 bg-card p-5">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-2xl font-semibold tracking-tight tabular-nums">{used}<span className="text-base font-normal text-muted-foreground">{limit === null ? ' / sınırsız' : ` / ${limit}`}</span></span>
+      {limit !== null && <Meterbar label={`${label} kullanımı`} value={used} max={limit} tone={ratio >= 1 ? 'bad' : ratio >= 0.8 ? 'warn' : undefined} />}
     </div>
   )
 }
@@ -36,12 +32,12 @@ export function PackageCards() {
   const { data: p } = usePackage()
   if (!p) return null
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Usage icon={Building2} label="Bina" used={p.buildings} limit={p.buildingLimit} />
-      <Usage icon={Gauge} label="Sayaç" used={p.meters} limit={p.meterLimit} />
-      <div className="grid content-start gap-3 rounded-2xl border bg-card p-5">
-        <span className="flex items-center gap-2 text-muted-foreground"><CalendarClock className="size-4" />Abonelik</span>
-        <span className="text-xl font-semibold tracking-tight">{p.endsOn ? `${formatDate(p.endsOn)} tarihine kadar` : 'Süresiz'}</span>
+    <div className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">
+      <Usage label="Bina" used={p.buildings} limit={p.buildingLimit} />
+      <Usage label="Sayaç" used={p.meters} limit={p.meterLimit} />
+      <div className="grid content-start gap-2 bg-card p-5">
+        <span className="text-sm text-muted-foreground">Abonelik</span>
+        <span className="text-2xl font-semibold tracking-tight">{p.endsOn ? formatDate(p.endsOn) : 'Süresiz'}</span>
         {p.daysLeft !== null && p.daysLeft >= 0 && <span className="text-sm text-muted-foreground">{p.daysLeft} gün kaldı</span>}
       </div>
     </div>

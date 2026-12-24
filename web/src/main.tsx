@@ -20,7 +20,7 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <TooltipProvider><App /></TooltipProvider>
       </BrowserRouter>
-      <Toaster position="top-center" />
+      <Toaster />
     </QueryClientProvider>
   </StrictMode>,
 )

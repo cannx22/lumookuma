@@ -1,16 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { FileSpreadsheet } from 'lucide-react'
+import { FileSpreadsheet, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { DataList, PageHeader, SearchBox } from '@/components/app/common'
+import { DataList, Fact, Facts, MeterMark, PageHeader, SearchBox, Status, type Tone } from '@/components/app/common'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
-import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api, auditActions, download, eventKinds, meterTypes, options, problemKinds, type Audit, type BuildingReport, type DeviceEvent, type Paged, type ProblemMeter, type ResellerReport } from '@/lib/api'
-import { formatDate, formatMoney, formatNumber, useCan, useCities, useDebounced, useSubmit } from '@/lib/hooks'
+import { api, auditActions, download, eventKinds, meterTypes, options, problemKinds, type Audit, type BuildingReport, type DeviceEvent, type Me, type Paged, type ProblemMeter, type ResellerReport } from '@/lib/api'
+import { formatDate, formatMoney, formatNumber, useCan, useCities, useDebounced, useSubmit, useSwitch, fold } from '@/lib/hooks'
 
 const place = (x: { siteName: string | null; buildingName: string }) => (x.siteName ? `${x.siteName}, ${x.buildingName}` : x.buildingName)
-const tones = { defective: 'border-red-200 bg-red-50 text-red-800', warning: 'border-amber-300 bg-amber-50 text-amber-900', unread: 'text-muted-foreground' }
+const tones: Record<string, Tone> = { defective: 'bad', warning: 'warn', unread: 'idle' }
 
 function usePagedSearch() {
   const [search, set] = useState('')
@@ -32,10 +32,10 @@ export function ProblemsPage() {
       </div>
       <DataList rows={data?.items} error={error} total={data?.total} page={s.page} onPage={s.setPage} empty={s.search || kind ? 'Aramanıza uyan sayaç yok.' : 'Sorunlu sayaç yok.'}
         columns={[
-          { header: 'Sayaç', cell: (m) => <span><span className="font-medium tabular-nums">{m.number}</span><span className="block text-sm text-muted-foreground">{meterTypes[m.type]}</span></span> },
+          { header: 'Sayaç', cell: (m) => <span className="flex items-start gap-2.5 text-left"><span className="mt-0.5"><MeterMark type={m.type} /></span><span><span className="font-medium tabular-nums">{m.number}</span><span className="block text-sm text-muted-foreground">{meterTypes[m.type]}</span></span></span> },
           { header: 'Bina', cell: (m) => <Link to={`/binalar/${m.buildingId}`} className="underline-offset-4 hover:underline">{place(m)}</Link> },
           { header: 'Daire', cell: (m) => <>{m.flatNumber}{m.occupantName && <span className="text-muted-foreground">, {m.occupantName}</span>}</> },
-          { header: 'Durum', className: 'whitespace-normal', cell: (m) => <Badge variant="outline" className={`whitespace-normal ${tones[m.kind as keyof typeof tones]}`}>{m.problem ?? problemKinds[m.kind as keyof typeof problemKinds]}</Badge> },
+          { header: 'Durum', className: 'whitespace-normal', cell: (m) => <Status tone={tones[m.kind] ?? 'idle'}>{m.problem ?? problemKinds[m.kind as keyof typeof problemKinds]}</Status> },
           { header: 'Son deneme', cell: (m) => formatDate(m.lastAttemptAt, true) },
           { header: 'Son okuma', cell: (m) => formatDate(m.lastReadingAt, true) },
         ]} />
@@ -120,44 +120,66 @@ export function ReportsPage() {
         <TextField label="Fatura tarihi, son gün" type="date" value={f.to} onChange={(to) => set({ ...f, to })} />
       </div>
       {data && data.length > 0 && (
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border lg:grid-cols-4">
-          {[['Kesilen fatura', formatMoney(sum('invoiceTotal'))], ['Gaz faturaları', formatMoney(sum('gasInvoices'))], ['Isınma', `${formatNumber(sum('heating'))} kWh`], ['Sıcak su', `${formatNumber(sum('hotWater'))} m³`]].map(([label, value]) => (
-            <div key={label} className="bg-card p-4"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-0.5 text-lg font-semibold tabular-nums sm:text-xl">{value}</dd></div>
-          ))}
-        </dl>
+        <Facts>
+          <Fact label="Kesilen fatura" big>{formatMoney(sum('invoiceTotal'))}</Fact>
+          <Fact label="Gaz faturaları" big>{formatMoney(sum('gasInvoices'))}</Fact>
+          <Fact label="Isınma" big>{formatNumber(sum('heating'))} kWh</Fact>
+          <Fact label="Sıcak su" big>{formatNumber(sum('hotWater'))} m³</Fact>
+        </Facts>
       )}
       <DataList rows={data?.map((x) => ({ ...x, id: x.buildingId }))} error={error} empty="Bu tarihlerde onaylı dönem yok."
         columns={[
           { header: 'Bina', cell: (r) => <span className="font-medium">{place(r)}</span> },
-          { header: 'Dönem', cell: (r) => r.terms },
-          { header: 'Kesilen fatura', cell: (r) => <span className="tabular-nums">{formatMoney(r.invoiceTotal)}</span> },
-          { header: 'Gaz faturaları', cell: (r) => <span className="tabular-nums">{formatMoney(r.gasInvoices)}</span> },
-          { header: 'Isınma (kWh)', cell: (r) => <span className="tabular-nums">{formatNumber(r.heating)}</span> },
-          { header: 'Sıcak su (m³)', cell: (r) => <span className="tabular-nums">{formatNumber(r.hotWater)}</span> },
-          { header: 'Soğuk su (m³)', cell: (r) => <span className="tabular-nums">{formatNumber(r.coldWater)}</span> },
+          { header: 'Dönem', numeric: true, cell: (r) => r.terms },
+          { header: 'Kesilen fatura', numeric: true, cell: (r) => <span className="tabular-nums">{formatMoney(r.invoiceTotal)}</span> },
+          { header: 'Gaz faturaları', numeric: true, cell: (r) => <span className="tabular-nums">{formatMoney(r.gasInvoices)}</span> },
+          { header: 'Isınma (kWh)', numeric: true, cell: (r) => <span className="tabular-nums">{formatNumber(r.heating)}</span> },
+          { header: 'Sıcak su (m³)', numeric: true, cell: (r) => <span className="tabular-nums">{formatNumber(r.hotWater)}</span> },
+          { header: 'Soğuk su (m³)', numeric: true, cell: (r) => <span className="tabular-nums">{formatNumber(r.coldWater)}</span> },
         ]} />
     </>
   )
 }
 
 const states = { active: 'Aktif', endingSoon: 'Bitmek üzere', grace: 'Ek sürede', expired: 'Bitti', notStarted: 'Başlamadı' }
-/** Sistem yöneticisinin ana sayfası: hangi bayi ne kadar kullanıyor, kimin aboneliği bitiyor. */
-export function ResellerUsage() {
+const subscriptionTones: Record<string, Tone> = { active: 'ok', endingSoon: 'warn', grace: 'warn', expired: 'bad', notStarted: 'idle' }
+/** Sistem yöneticisinin ana sayfası: hangi bayi ne kadar kullanıyor, kimin aboneliği bitiyor; tek tıkla hesabına geçilir. */
+export function ResellerUsage({ me }: { me: Me }) {
+  const [search, setSearch] = useState('')
+  const account = useSwitch()
   const { data, error } = useQuery({ queryKey: ['report', 'resellers'], queryFn: () => api<ResellerReport[]>('GET', 'reports/resellers') })
   const { data: cities } = useCities()
-  const of = (used: number, limit: number | null) => <span className="tabular-nums">{used}{limit !== null && ` / ${limit}`}</span>
+  const city = (r: ResellerReport) => cities?.find((c) => c.id === r.cityId)?.name ?? ''
+  const total = (key: 'buildings' | 'meters' | 'modems' | 'modemsOnline') => formatNumber(data?.reduce((s, x) => s + x[key], 0))
+  const rows = data?.filter((r) => fold(`${r.name} ${city(r)}`).includes(fold(search.trim())))
+  const subscription = (r: ResellerReport) => <Status tone={subscriptionTones[r.state]}>{r.endsOn && r.state !== 'active' ? `${states[r.state]}, ${formatDate(r.endsOn)}` : r.endsOn ? formatDate(r.endsOn) : states[r.state]}</Status>
+  const of = (used: number, limit: number | null) => <span className="tabular-nums">{used}{limit !== null && <span className="text-muted-foreground"> / {limit}</span>}</span>
   return (
-    <section className="grid gap-3">
-      <h2 className="text-lg font-semibold">Bayilerin kullanımı</h2>
-      <DataList rows={data} error={error} empty="Henüz bayi yok."
-        columns={[
-          { header: 'Bayi', cell: (r) => <span className="font-medium">{r.name}</span> },
-          { header: 'İl', cell: (r) => cities?.find((c) => c.id === r.cityId)?.name ?? '' },
-          { header: 'Bina', cell: (r) => of(r.buildings, r.buildingLimit) },
-          { header: 'Sayaç', cell: (r) => of(r.meters, r.meterLimit) },
-          { header: 'Çevrimiçi modem', cell: (r) => <span className="tabular-nums">{r.modemsOnline} / {r.modems}</span> },
-          { header: 'Abonelik', cell: (r) => <span className={r.state === 'active' ? '' : 'font-medium text-amber-800'}>{r.endsOn ? `${formatDate(r.endsOn)}, ${states[r.state].toLocaleLowerCase('tr')}` : states[r.state]}</span> },
-        ]} />
-    </section>
+    <>
+      {data && data.length > 0 && (
+        <Facts>
+          <Fact label="Bayi" big>{data.length}</Fact>
+          <Fact label="Bina" big>{total('buildings')}</Fact>
+          <Fact label="Sayaç" big>{total('meters')}</Fact>
+          <Fact label="Çevrimiçi modem" big>{total('modemsOnline')}<span className="text-base font-normal text-muted-foreground"> / {total('modems')}</span></Fact>
+        </Facts>
+      )}
+      <section className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Bayilerin kullanımı</h2>
+          <SearchBox value={search} onChange={setSearch} placeholder="Bayi veya il ara" />
+        </div>
+        <DataList rows={rows} error={error} empty={search ? 'Aramanıza uyan bayi yok.' : 'Henüz bayi yok.'}
+          columns={[
+            { header: 'Bayi', cell: (r) => <><div className="font-medium">{r.name}</div><div className="text-sm text-muted-foreground">{city(r)}</div></> },
+            { header: 'Bina', numeric: true, cell: (r) => of(r.buildings, r.buildingLimit) },
+            { header: 'Sayaç', numeric: true, cell: (r) => of(r.meters, r.meterLimit) },
+            { header: 'Çevrimiçi modem', numeric: true, cell: (r) => <span className="tabular-nums">{r.modemsOnline} / {r.modems}</span> },
+            { header: 'Abonelik', cell: (r) => subscription(r) },
+          ]}
+          compact={(r) => <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-muted-foreground"><span>{of(r.buildings, r.buildingLimit)} bina, {of(r.meters, r.meterLimit)} sayaç, {r.modemsOnline} / {r.modems} modem çevrimiçi</span>{r.state !== 'active' && subscription(r)}</span>}
+          actions={me.canSwitch ? (r) => <Button size="sm" variant="outline" disabled={account.busy} aria-label={`${r.name} hesabına geç`} onClick={() => account.to(r.id)}><LogIn />Hesaba geç</Button> : undefined} />
+      </section>
+    </>
   )
 }
