@@ -56,7 +56,15 @@ public static class MBus
     {
         var id = meterNumber.TrimStart('0').PadLeft(8, '0');
         if (id.Length != 8 || !id.All(char.IsAsciiDigit)) throw new ArgumentException("Sayaç numarası modemle okunamaz.", nameof(meterNumber));
-        var select = new byte[] { (byte)(useFcb ? 0x73 : 0x53), 0xFD, 0x52, Bcd(id, 6), Bcd(id, 4), Bcd(id, 2), Bcd(id, 0), 0xFF, 0xFF, 0xFF, 0xFF };
+        return Command([Bcd(id, 6), Bcd(id, 4), Bcd(id, 2), Bcd(id, 0)], resetViaNetworkLayer, useFcb);
+    }
+
+    /// <summary>Numara vermeden hattaki sayacı çağırır. Hatta tek sayaç varsa o yanıt verir; birden çok sayaçta yanıtlar çakışır.</summary>
+    public static string ProbeCommand() => Command([0xFF, 0xFF, 0xFF, 0xFF], false, false);
+
+    private static string Command(byte[] id, bool resetViaNetworkLayer, bool useFcb)
+    {
+        byte[] select = [(byte)(useFcb ? 0x73 : 0x53), 0xFD, 0x52, .. id, 0xFF, 0xFF, 0xFF, 0xFF];
         return string.Join('-', Hex(Short(0x40, (byte)(resetViaNetworkLayer ? 0xFD : 0xFE))), Hex(Long(select)), Hex(Short(0x7B, 0xFD)));
     }
 

@@ -88,6 +88,11 @@ public sealed class SimulatedModem(string imei) : IAsyncDisposable
                 Asked.Enqueue(number);
                 Log?.Invoke($"İstendi: {number}{(fcb ? " (FCB)" : "")}");
                 if (BeforeRespond is { } hook && !await hook(number)) continue;
+                if (number == "FFFFFFFF")
+                {
+                    if (Meters.Count == 1 && !Meters.Values.Single().Silent) await SendAsync(Meters.Values.Single().Respond());
+                    continue;
+                }
                 if (!Meters.TryGetValue(number.TrimStart('0'), out var m) || m.Silent || m.NeedsFcb is { } f && f != fcb || m.NeedsNetworkReset is { } r && r != line.StartsWith("10;40;FD")) continue;
                 await Task.Delay(Delay);
                 await SendAsync(m.Respond());

@@ -123,15 +123,29 @@ public sealed class ModemConnection : IAsyncDisposable
         var (telegram, problem) = await ExchangeAsync(modemId, MBus.ReadCommand(task.Number, reset, fcb), task.Number);
         _lastFailed = telegram is null ? task.JobId : null;
         if (telegram is not null) await _server.WorkAsync(w => w.CompleteAsync(task.JobId, _id, telegram, fcb, reset, _closed.Token));
-        else await _server.WorkAsync(w => w.FailAsync(task.JobId, _id, problem ?? "Sayaç yanıt vermedi.", _closed.Token));
+        else
+        {
+            if (task.ProbeLine) problem = await ProbeAsync(modemId, task.Number);
+            await _server.WorkAsync(w => w.FailAsync(task.JobId, _id, problem ?? "Sayaç yanıt vermedi.", _closed.Token));
+        }
     }
 
-    private async Task<(MBusTelegram?, string?)> ExchangeAsync(Guid modemId, string command, string number)
+    /// <summary>Yalnızca teşhis: hattaki sayacın numarasını söyler, değerini hiçbir yere yazmaz.</summary>
+    private async Task<string> ProbeAsync(Guid modemId, string number)
+    {
+        await PauseAsync(_o.RetryDelay);
+        var (found, problem) = await ExchangeAsync(modemId, MBus.ProbeCommand(), null);
+        if (found is null) return $"Sayaç yanıt vermedi. Hat yoklandı: {problem ?? "modem hiçbir sayaçtan yanıt alamadı."}";
+        return found.IsFrom(number) ? "Sayaç numarasıyla çağrılınca yanıt vermedi ama hat yoklanınca bulundu. Yeniden okutun."
+            : $"Bu numara yanıt vermedi ama hatta {found.Number} numaralı sayaç bulundu. Sayaç numarasını kontrol edin.";
+    }
+
+    private async Task<(MBusTelegram?, string?)> ExchangeAsync(Guid modemId, string command, string? number)
     {
         while (_lines.Reader.TryRead(out _)) { }
         Volatile.Write(ref _traceUntil, Environment.TickCount64 + 120_000);
         await SendAsync(command);
-        _log.LogInformation("{Endpoint} sayaç {Number} >> {Command}", Endpoint, number, command);
+        _log.LogInformation("{Endpoint} sayaç {Number} >> {Command}", Endpoint, number ?? "(hat yoklama)", command);
         string? problem = null;
         var deadline = DateTime.UtcNow + _o.ResponseTimeout;
         while (await NextLineAsync(deadline) is { } line)
@@ -148,11 +162,11 @@ public sealed class ModemConnection : IAsyncDisposable
                 _log.LogWarning("{Endpoint} sayaç {Number} için bozuk yanıt: {Line}", Endpoint, number, Printable(line));
                 return (null, "Sayaçtan bozuk yanıt geldi.");
             }
-            if (telegram.IsFrom(number)) return (telegram, null);
+            if (number is null || telegram.IsFrom(number)) return (telegram, null);
             // Önceki sayacın geç kalan yanıtı olabilir. Başka sayacın değeri asla bu sayaca yazılmaz.
             problem = $"Yanıt başka bir sayaçtan geldi ({telegram.Number}).";
         }
-        if (problem is null) _log.LogWarning("{Endpoint} sayaç {Number}: {Seconds} saniyede yanıt gelmedi", Endpoint, number, _o.ResponseTimeout.TotalSeconds);
+        if (problem is null) _log.LogWarning("{Endpoint} sayaç {Number}: {Seconds} saniyede yanıt gelmedi", Endpoint, number ?? "(hat yoklama)", _o.ResponseTimeout.TotalSeconds);
         return (null, problem);
     }
 

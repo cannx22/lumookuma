@@ -363,6 +363,32 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tek_sayac_okunamazsa_hat_yoklanir_ve_bulunan_numara_soylenir()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var (b, ids) = await BuildingAsync(c, "Yoklama", "18000001");
+        var imei = NewImei();
+        var other = M("18000009", 77);
+        await using var modem = await ConnectAsync(imei, other);
+        await c.PostAsync("modems", ModemBody(imei, b));
+        // Bina okumasında hat yoklanmaz; tek sayaç okumasında yoklanır.
+        await DoneAsync(c, b);
+        Assert.DoesNotContain("FFFFFFFF", modem.Asked);
+        async Task<string> ProblemAsync()
+        {
+            await c.PostAsync($"buildings/{b}/reading", new JsonObject { ["meterId"] = ids[0] });
+            await DoneAsync(c, b);
+            var m = await c.MeterAsync(b, ids[0]);
+            Assert.Null(Last(m));
+            return m["problem"]!.GetValue<string>();
+        }
+        Assert.Contains("18000009", await ProblemAsync());
+        other.Silent = true;
+        Assert.Contains("hiçbir sayaçtan", await ProblemAsync());
+        Assert.Equal(0, await Db(db => db.Readings.CountAsync(x => x.MeterId == ids[0])));
+    }
+
+    [Fact]
     public async Task Modemin_anlasilmayan_yaniti_kullaniciya_gosterilir()
     {
         var c = (await rig.ResellerAsync()).Client;

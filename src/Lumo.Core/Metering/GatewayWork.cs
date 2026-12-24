@@ -9,7 +9,7 @@ public sealed record GatewayWorkOptions(TimeSpan Lease, int TriesPerModem = 4)
 {
     public static readonly TimeSpan PendingFor = TimeSpan.FromHours(20), KeepFor = TimeSpan.FromDays(90);
 }
-public sealed record MeterTask(Guid JobId, string Number, bool? UseFcb, bool ResetViaNetworkLayer, int Tries);
+public sealed record MeterTask(Guid JobId, string Number, bool? UseFcb, bool ResetViaNetworkLayer, int Tries, bool ProbeLine);
 public sealed record Hello(string Imei, string? Version, bool ReportsFault, string? Address);
 
 /// <summary>
@@ -92,7 +92,10 @@ public sealed class GatewayWork(AppDb db, TimeProvider clock, GatewayWorkOptions
         await tx.CommitAsync(ct);
         if (job.Status != JobStatus.Running) return await ClaimAsync(modemId, connectionId, ct);
         var reset = await db.Buildings.Where(x => x.Id == building).Select(x => x.ResetViaNetworkLayer).FirstAsync(ct);
-        return new(job.Id, meter!.Number, meter.UseFcb, reset, job.FailedBy.Count(x => x == modemId));
+        var tries = job.FailedBy.Count(x => x == modemId);
+        // Kullanıcı tek sayaç okuttuysa son denemede hat da yoklanır.
+        var probe = tries == options.TriesPerModem - 1 && await db.ReadingBatches.AnyAsync(x => x.Id == job.BatchId && x.Reason == BatchReason.SingleMeter, ct);
+        return new(job.Id, meter!.Number, meter.UseFcb, reset, tries, probe);
     }
 
     /// <summary>
