@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { ConfirmDialog, DataList, Status } from '@/components/app/common'
+import { ConfirmDialog, DataList, States, Status } from '@/components/app/common'
 import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
 import { SelectField, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
@@ -11,19 +11,40 @@ import { Label } from '@/components/ui/label'
 import { api, costSharings, flatTypes, options, type ExtraCost, type Flat } from '@/lib/api'
 import { formatMoney, inputNumber, sendNumber, useCan, useSubmit } from '@/lib/hooks'
 
-export function BuildingCosts({ buildingId }: { buildingId: string }) {
+/** inForm: dönem formunun içindeki sade hali. */
+export function BuildingCosts({ buildingId, inForm }: { buildingId: string; inForm?: boolean }) {
   const can = useCan()('costs.manage')
   const [modal, setModal] = useState<{ cost: ExtraCost | null } | null>(null)
   const [deleting, setDeleting] = useState<ExtraCost | null>(null)
   const { busy, run } = useSubmit(['costs'])
   const { data, error } = useQuery({ queryKey: ['costs', buildingId], queryFn: () => api<ExtraCost[]>('GET', `buildings/${buildingId}/costs`) })
+  const menu = can ? (c: ExtraCost) => (
+    <Menu label={`${c.description} için işlemler`}>
+      <DropdownMenuItem onSelect={() => setModal({ cost: c })}><Pencil />Düzenle</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(c)}><Trash2 />Sil</DropdownMenuItem>
+    </Menu>
+  ) : undefined
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {!inForm && <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-muted-foreground">Asansör bakımı, temizlik gibi giderler. Açık olanlar bir sonraki dönemde faturalara eklenir.</p>
         {can && <Button onClick={() => setModal({ cost: null })}><Plus />Gider ekle</Button>}
-      </div>
-      <DataList rows={data} error={error} empty="Bu binada ek gider yok."
+      </div>}
+      {inForm && <States error={error} loading={!data}>
+        {data && data.length > 0 && (
+          <ul className="divide-y rounded-xl border bg-card">
+            {data.map((c) => (
+              <li key={c.id} aria-label={c.description} className="flex items-center gap-3 py-2 pr-2 pl-4">
+                <span className="min-w-0 flex-1"><span className="font-medium">{c.description}</span><span className="block text-sm text-muted-foreground">{costSharings[c.sharing]}{c.flatIds.length > 0 && `, ${c.flatIds.length} daire`}{!c.isEnabled && ', kapalı: bu döneme eklenmez'}</span></span>
+                <span className={c.isEnabled ? 'tabular-nums' : 'text-muted-foreground tabular-nums line-through'}>{formatMoney(c.amount)}</span>
+                {menu?.(c)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {can && <Button type="button" variant="outline" className="justify-self-start" onClick={() => setModal({ cost: null })}><Plus />Gider ekle</Button>}
+      </States>}
+      {!inForm && <DataList rows={data} error={error} empty="Bu binada ek gider yok."
         columns={[
           { header: 'Gider', cell: (c) => <span className="font-medium">{c.description}</span> },
           { header: 'Tutar', numeric: true, cell: (c) => <span className="tabular-nums">{formatMoney(c.amount)}</span> },
@@ -32,12 +53,7 @@ export function BuildingCosts({ buildingId }: { buildingId: string }) {
           { header: 'Tekrar', cell: (c) => (c.isRecurring ? 'Her dönem' : 'Bir kez') },
           { header: 'Durum', cell: (c) => c.isEnabled ? <Status tone="ok">Açık</Status> : <Status tone="idle">Kapalı</Status> },
         ]}
-        actions={can ? (c) => (
-          <Menu label={`${c.description} için işlemler`}>
-            <DropdownMenuItem onSelect={() => setModal({ cost: c })}><Pencil />Düzenle</DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(c)}><Trash2 />Sil</DropdownMenuItem>
-          </Menu>
-        ) : undefined} />
+        actions={menu} />}
       {modal && <CostDialog buildingId={buildingId} cost={modal.cost} onClose={() => setModal(null)} />}
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} busy={busy} title="Gider silinsin mi?" confirm="Gideri sil"
         description={<><strong>{deleting?.description}</strong> sonraki dönemlere eklenmez. Oluşturulmuş faturalar değişmez.</>}

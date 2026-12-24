@@ -73,7 +73,7 @@ export function Meterbar({ label, value, max, tone }: { label: string; value: nu
 }
 
 /** Yan yana özet sayılar; tek çerçeve, ince çizgilerle ayrılır. */
-export const Facts = ({ className, children }: { className?: string; children: ReactNode }) => <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4', className)}>{children}</dl>
+export const Facts = ({ className, children }: { className?: string; children: ReactNode }) => <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-card lg:grid-cols-4 [&>*]:outline [&>*]:outline-border', className)}>{children}</dl>
 export const Fact = ({ label, big, children }: { label: string; big?: boolean; children: ReactNode }) => (
   <div className="bg-card px-4 py-3.5 sm:px-5"><dt className="text-sm text-muted-foreground">{label}</dt><dd className={`mt-0.5 tabular-nums ${big ? 'text-xl font-semibold tracking-tight sm:text-2xl' : ''}`}>{children}</dd></div>
 )

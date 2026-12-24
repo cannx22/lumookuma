@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Download, FileSpreadsheet, FileText, List, Plus, Receipt, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { BackLink, ConfirmDialog, DataList, Fact, Facts, FormBar, More, MeterMark, PageHeader, Pager, Register, SearchBox, Section, States, Status } from '@/components/app/common'
 import { FormDialog, Menu } from '@/components/app/dialogs'
@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
-import { api, download, flatTypes, meterTypes, termTypes, type Invoice, type Paged, type Term, type TermDraft, type TermListItem, type TermType } from '@/lib/api'
+import { api, ApiError, download, flatTypes, meterTypes, termTypes, type Invoice, type Paged, type Term, type TermDraft, type TermListItem, type TermType } from '@/lib/api'
 import { formatDate, formatMoney, formatNumber, inputNumber, sendNumber, useCan, useDebounced, useSubmit } from '@/lib/hooks'
+import { BuildingCosts } from './costs'
+import { MissingMeters } from './missing'
 
 const refresh = ['terms', 'term', 'draft', 'flats', 'costs', 'building']
 type Owner = { buildingId?: string; siteId?: string }
@@ -179,7 +181,8 @@ export function TermsPage() {
   )
 }
 
-const monthName = () => new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })
+/** Ayın 15'inden önce oluşturulan dönem bir önceki ayın adını alır (eski sistemdeki gibi). */
+const monthName = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() - (d.getDate() < 15 ? 1 : 0), 1).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }) }
 const localDate = (days = 0) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 export function TermFormPage() {
@@ -197,9 +200,14 @@ function TermForm({ owner, drafts, type, setType }: { owner: Owner; drafts: Term
   const first = drafts[0]
   const [f, set] = useState({
     name: monthName(), billDate: localDate(), dueDate: localDate(10), gasPriceType: 'invoiced', gasUnitPrice: inputNumber(first.gasUnitPrice || null), waterUnitPrice: inputNumber(first.waterUnitPrice), serviceFee: inputNumber(first.serviceFee),
-    manipulationRate: inputNumber(first.manipulationRate), sharedRate: inputNumber(first.sharedRate), waterTemperature: inputNumber(first.waterTemperature), lowerCalorificValue: inputNumber(first.lowerCalorificValue), description: '', reminder: '',
+    manipulationRate: inputNumber(first.manipulationRate || (owner.siteId ? 70 : 0)), sharedRate: inputNumber(first.sharedRate), waterTemperature: inputNumber(first.waterTemperature), lowerCalorificValue: inputNumber(first.lowerCalorificValue), description: '', reminder: '',
   })
   const [gas, setGas] = useState<Record<string, string>>({})
+  const [water, setWater] = useState<Record<string, string>>({})
+  const [tried, setTried] = useState(false)
+  const [unusual, setUnusual] = useState<string[]>([])
+  const pending = useRef(new Map<string, Promise<boolean>>())
+  const missingRef = useRef<HTMLDivElement>(null)
   const [skipped, setSkipped] = useState<string[]>([])
   const patch = (p: Partial<typeof f>) => set({ ...f, ...p })
   const site = !!owner.siteId
@@ -208,15 +216,43 @@ function TermForm({ owner, drafts, type, setType }: { owner: Owner; drafts: Term
   const num = (key: 'gasUnitPrice' | 'waterUnitPrice' | 'serviceFee' | 'manipulationRate' | 'sharedRate' | 'waterTemperature' | 'lowerCalorificValue', label: string, hint?: string) => (
     <TextField label={label} hint={hint} inputMode="decimal" value={f[key]} onChange={(v) => patch({ [key]: v })} error={errors[key]} />
   )
-  return (
-    <form noValidate className="grid gap-5" onSubmit={(e) => {
-      e.preventDefault()
+  const unread = chosen.flatMap((d) => d.missing)
+  // Eski sistemdeki sınırlar. Fiyatlar arttığı için engel değil, yazım hatasına karşı sorudur.
+  const findUnusual = () => {
+    const found = chosen.flatMap((d) => {
+      const [g, w] = [sendNumber(gas[d.buildingId] ?? '') ?? 0, sendNumber(water[d.buildingId] ?? '') ?? 0]
+      const name = site ? `${d.buildingName} ` : ''
+      return [...(g > 500_000 || (g > 0 && g < 10) ? [`${name}gaz faturası ${formatMoney(g)}`] : []), ...(w > 100_000 ? [`${name}su faturası ${formatMoney(w)}`] : [])]
+    })
+    const check = (text: string, max: number, label: string) => { const v = sendNumber(text) ?? 0; if (v > max) found.push(`${label} ${formatMoney(v)}`) }
+    if (f.gasPriceType === 'invoiced') check(f.gasUnitPrice, 150, 'gaz birim fiyatı')
+    check(f.waterUnitPrice, 1000, 'su birim fiyatı')
+    check(f.serviceFee, 150, 'hizmet bedeli')
+    return found
+  }
+  const submit = () => {
+      setTried(true)
       const body = {
-        ...f, type, buildings: chosen.map((d) => ({ buildingId: d.buildingId, gasInvoiceAmount: sendNumber(gas[d.buildingId] ?? '') ?? 0 })), billDate: f.billDate || null, dueDate: f.dueDate || null,
+        ...f, type, buildings: chosen.map((d) => ({ buildingId: d.buildingId, gasInvoiceAmount: sendNumber(gas[d.buildingId] ?? '') ?? 0, waterInvoiceAmount: sendNumber(water[d.buildingId] ?? '') })), billDate: f.billDate || null, dueDate: f.dueDate || null,
         gasUnitPrice: sendNumber(f.gasUnitPrice) ?? 0, waterUnitPrice: sendNumber(f.waterUnitPrice) ?? 0, serviceFee: sendNumber(f.serviceFee) ?? 0, manipulationRate: Math.round(sendNumber(f.manipulationRate) ?? 0), sharedRate: Math.round(sendNumber(f.sharedRate) ?? 0),
         waterTemperature: Math.round(sendNumber(f.waterTemperature) ?? 0), lowerCalorificValue: Math.round(sendNumber(f.lowerCalorificValue) ?? 0),
       }
-      run(() => api<{ ids: string[] }>('POST', 'terms', body), (r) => navigate(r.ids.length === 1 ? `/donemler/${r.ids[0]}` : back), 'Dönem oluşturuldu. Kontrol edip onaylayın.')
+      return run(async () => {
+        const saved = await Promise.all(unread.map((m) => pending.current.get(m.id)))
+        // Endeksi az önce kaydedilen sayaç bu listede hâlâ görünebilir.
+        const undecided = type === 'winter' ? unread.filter((m, i) => m.needsSharing && !saved[i]) : []
+        const problem = saved.includes(false) ? 'Kaydedilemeyen bir endeks var. Düzeltin veya alanı boşaltın.'
+          : undecided.length > 0 ? `Okunamayan ${undecided.length} kalorimetrenin nasıl faturalanacağını seçin.` : null
+        if (problem) { missingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); throw new ApiError(0, 'missing', problem) }
+        return api<{ ids: string[] }>('POST', 'terms', body)
+      }, (r) => navigate(r.ids.length === 1 ? `/donemler/${r.ids[0]}` : back), 'Dönem oluşturuldu. Kontrol edip onaylayın.')
+  }
+  return (
+    <form noValidate className="grid gap-5" onSubmit={(e) => {
+      e.preventDefault()
+      const found = findUnusual()
+      if (found.length > 0) setUnusual(found)
+      else void submit()
     }}>
       <BackLink to={back}>{site ? 'Site' : first.buildingName}</BackLink>
       <PageHeader title="Dönem oluştur" description={site ? 'Fiyatlar seçili blokların hepsinde geçerlidir. Gaz faturasını her blok için ayrı girersiniz.' : undefined} />
@@ -226,11 +262,25 @@ function TermForm({ owner, drafts, type, setType }: { owner: Owner; drafts: Term
         <TextField label="Fatura tarihi" type="date" value={f.billDate} onChange={(billDate) => patch({ billDate })} error={errors.billDate} />
         <TextField label="Son ödeme tarihi" type="date" value={f.dueDate} onChange={(dueDate) => patch({ dueDate })} error={errors.dueDate} />
       </Section>
-      <Section title="Gaz faturası">
+      <div ref={missingRef} className="scroll-mt-20">
+        <Section title="Okunamayan sayaçlar" description={unread.length > 0 ? `Elle okuduğunuz son endeksi girin.${type === 'winter' ? ' Okuyamadığınız kalorimetrenin nasıl faturalanacağını seçin; seçim yalnız bu dönem için geçerlidir.' : ''}` : undefined}>
+          {unread.length === 0 ? <p className="sm:col-span-2"><Status tone="ok">Bütün sayaçların güncel okuması var.</Status></p> : <>
+            {chosen.map((d) => <MissingMeters key={d.buildingId} draft={d} title={site ? d.buildingName : undefined} pending={pending} tried={tried} />)}
+            {unread.some((m) => m.type !== 'calorimeter') && <p className="text-sm text-muted-foreground sm:col-span-2">Su sayacını boş bırakırsanız kayıtlı son endeksi kullanılır. Hiç endeksi yoksa sıcak su bina ortalamasından yazılır, soğuk su yazılmaz.</p>}
+          </>}
+        </Section>
+      </div>
+      <Section title="Ek giderler" description="Asansör bakımı, temizlik gibi giderler. Açık olanlar bu dönemin faturalarına eklenir.">
+        <div className="grid gap-3 sm:col-span-2">
+          {chosen.map((d) => site ? <More key={d.buildingId} title={d.buildingName}><BuildingCosts buildingId={d.buildingId} inForm /></More> : <BuildingCosts key={d.buildingId} buildingId={d.buildingId} inForm />)}
+        </div>
+      </Section>
+      <Section title="Gaz ve su faturası">
         <SelectField label="Gaz birim fiyatı" value={f.gasPriceType} onChange={(gasPriceType) => patch({ gasPriceType })} error={errors.gasPriceType} options={[{ value: 'invoiced', label: 'Faturadaki fiyatı gireceğim' }, { value: 'inferred', label: 'Fatura tutarından hesaplansın' }]} />
         {f.gasPriceType === 'invoiced' ? num('gasUnitPrice', 'Gaz birim fiyatı (TL/m³)') : <p className="self-end pb-2 text-sm text-muted-foreground">Birim fiyat, fatura tutarı tahmini gaz tüketimine bölünerek bulunur.</p>}
         <div className="grid gap-3 sm:col-span-2">
           {drafts.map((d) => <GasRow key={d.buildingId} draft={d} site={site} value={gas[d.buildingId] ?? ''} onChange={(v) => setGas({ ...gas, [d.buildingId]: v })} error={errors[`gas:${d.buildingId}`]}
+            water={water[d.buildingId] ?? ''} onWater={(v) => setWater({ ...water, [d.buildingId]: v })} waterError={errors[`water:${d.buildingId}`]}
             included={chosen.includes(d)} onInclude={(on) => setSkipped(on ? skipped.filter((x) => x !== d.buildingId) : [...skipped, d.buildingId])} />)}
         </div>
       </Section>
@@ -248,25 +298,23 @@ function TermForm({ owner, drafts, type, setType }: { owner: Owner; drafts: Term
       </Section>
       <BuildingErrors drafts={drafts} errors={errors} />
       <FormBar><SubmitButton busy={busy} disabled={busy || chosen.length === 0}>{chosen.length > 1 ? `${chosen.length} blok için dönem oluştur` : 'Dönemi oluştur'}</SubmitButton></FormBar>
+      <ConfirmDialog open={unusual.length > 0} onClose={() => setUnusual([])} busy={busy} title="Bu tutarlar doğru mu?" confirm="Doğru, dönemi oluştur"
+        description={<>Alışılmışın dışında görünüyor: <strong>{unusual.join(', ')}</strong>. Yazım hatası yoksa devam edin.</>}
+        onConfirm={() => void submit().then(() => setUnusual([]))} />
     </form>
   )
 }
 
-function GasRow({ draft: d, site, value, onChange, error, included, onInclude }: { draft: TermDraft; site: boolean; value: string; onChange: (v: string) => void; error?: string; included: boolean; onInclude: (on: boolean) => void }) {
+function GasRow({ draft: d, site, value, onChange, error, water, onWater, waterError, included, onInclude }: { draft: TermDraft; site: boolean; value: string; onChange: (v: string) => void; error?: string; water: string; onWater: (v: string) => void; waterError?: string; included: boolean; onInclude: (on: boolean) => void }) {
   const label = site ? `${d.buildingName} gaz faturası (TL)` : 'Gaz faturası tutarı (TL)'
   return (
     <div className={site ? 'grid gap-3 rounded-lg border p-3' : 'grid gap-3'}>
       {site && <Label><Checkbox checked={included} disabled={!!d.blocked} onCheckedChange={(v) => onInclude(v === true)} />{d.buildingName}<span className="font-normal text-muted-foreground">{d.meterCount} sayaç</span></Label>}
       {d.blocked && <p className="flex gap-2 text-sm text-warn"><TriangleAlert className="size-4 shrink-0" />{d.blocked}</p>}
-      {included && <TextField label={label} className={site ? '' : 'sm:max-w-[calc(50%-0.5rem)]'} inputMode="decimal" value={value} onChange={onChange} error={error} />}
-      {included && d.missing.length > 0 && (
-        <div role="status" className="grid gap-2 rounded-lg bg-warn-soft p-3 text-sm text-warn">
-          <p><strong>{d.missing.length} sayacın güncel okuması yok.</strong> Dönemden önce sayacı okutun veya endeksini elle girin. Okunamayan kalorimetre için paylaşım tipi de seçebilirsiniz.</p>
-          <ul className="grid gap-0.5">
-            {d.missing.slice(0, 8).map((m) => <li key={m.number}>Daire {m.flat}, {meterTypes[m.type].toLocaleLowerCase('tr')} {m.number}: {m.reason}</li>)}
-            {d.missing.length > 8 && <li>ve {d.missing.length - 8} sayaç daha</li>}
-          </ul>
-          <Link to={`/binalar/${d.buildingId}`} className="justify-self-start font-medium underline underline-offset-4">Sayaçlara git</Link>
+      {included && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label={label} inputMode="decimal" value={value} onChange={onChange} error={error} />
+          <TextField label={site ? `${d.buildingName} su faturası (TL)` : 'Su faturası tutarı (TL)'} optional hint="Bilgi olarak saklanır, hesabı değiştirmez." inputMode="decimal" value={water} onChange={onWater} error={waterError} />
         </div>
       )}
     </div>
@@ -315,11 +363,19 @@ export function TermPage() {
               <Fact label="Su birim fiyatı">{formatMoney(t.parameters.waterUnitPrice)}/m³</Fact>
               <Fact label="Hizmet bedeli">{formatMoney(t.parameters.serviceFee)}</Fact>
               <Fact label="Sıcak su">{formatNumber(t.summary.hotWaterUsage)} m³, {t.parameters.waterTemperature} °C</Fact>
+              <Fact label="Sıcak suyun şebeke bedeli">{formatMoney(t.summary.hotWaterCityCost)}</Fact>
+              <Fact label="Suyu ısıtma birim gideri">{formatMoney(t.summary.waterHeatingCostPerM3)}/m³</Fact>
+              {t.type === 'summer' && <Fact label="Suyu ısıtma gideri">{formatMoney(t.summary.heatingCost)}</Fact>}
+              {!!t.waterInvoiceAmount && <Fact label="Su faturası">{formatMoney(t.waterInvoiceAmount)}</Fact>}
               {t.type === 'winter' && <>
                 <Fact label="Ortak alan oranı">%{t.parameters.sharedRate}</Fact>
                 <Fact label="En az ısınma payı">%{t.parameters.manipulationRate}</Fact>
                 <Fact label="Ortalama ısınma">{formatNumber(Math.round(t.summary.averageUsagePerM2 * 100) / 100)} kWh/m²</Fact>
                 <Fact label="Suyu ısıtma gideri">{formatMoney(t.summary.waterHeatingCost)}</Fact>
+                <Fact label="Isınma gideri">{formatMoney(t.summary.heatingCost)}</Fact>
+                <Fact label="Ortak alan gideri">{formatMoney(t.summary.sharedGasCost)}</Fact>
+                <Fact label="Isınma birim gideri">{formatMoney(t.summary.heatingUnitPrice)}/kWh</Fact>
+                <Fact label="Alan başına ısınma">{formatMoney(t.summary.heatingCostPerM2)}/m²</Fact>
               </>}
             </Facts></More>
             <div className="flex flex-wrap items-center justify-between gap-3">

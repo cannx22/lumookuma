@@ -177,6 +177,58 @@ public class TermTests(Rig rig) : IClassFixture<Rig>
     }
 
     [Fact]
+    public async Task Okunamayan_sayaclar_listelenir_secim_veya_endeksle_cozulur()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var s = await TermBodies.SetupAsync(c);
+        // Hiç okunmamış iki kalorimetre ve bir su sayacı: 7 sayaçta 3 eksik, %30 sınırının üstünde.
+        var a = await c.IdAsync($"flats/{s.Flats[0]}/meters", PropertyBodies.Meter("7001"));
+        var b = await c.IdAsync($"flats/{s.Flats[1]}/meters", PropertyBodies.Meter("7002"));
+        var w = await c.IdAsync($"flats/{s.Flats[1]}/meters", PropertyBodies.Meter("7003", "hotWater"));
+        async Task<List<JsonNode>> MissingAsync(string type = "winter") => (await c.GetAsync($"terms/draft?buildingId={s.Building}&type={type}"))[0]!["missing"]!.AsArray().Select(x => x!).ToList();
+        JsonNode One(List<JsonNode> all, Guid id) => all.Single(x => x["id"]!.GetValue<Guid>() == id);
+
+        var m = await MissingAsync();
+        Assert.Equal(3, m.Count);
+        Assert.All(m, x => Assert.False(x["isResolved"]!.GetValue<bool>()));
+        Assert.Equal((true, true, false), (One(m, a)["needsSharing"]!.GetValue<bool>(), One(m, b)["needsSharing"]!.GetValue<bool>(), One(m, w)["needsSharing"]!.GetValue<bool>()));
+        Assert.Equal(("1", "Şükrü Çağlayan 1"), (Text(One(m, a), "flat"), Text(One(m, a), "occupantName")));
+        Assert.Equal([w], (await MissingAsync("summer")).Select(x => x["id"]!.GetValue<Guid>()));
+        var fail = await c.FailsAsync(HttpStatusCode.UnprocessableEntity, "POST", "terms", TermBodies.Create("1", (s.Building, 9000)));
+        Assert.Contains("7001", fail.ToJsonString());
+
+        // Seçim yapılan sayaç listede kalır (değiştirilebilsin diye), endeksi girilen çıkar.
+        await c.PutAsync($"meters/{a}/sharing", new { sharing = "buildingAverage", manipulationRate = (int?)null, isPersistent = false });
+        await c.PutAsync($"meters/{b}/sharing", new { sharing = "buildingLowest", manipulationRate = 60, isPersistent = false });
+        m = await MissingAsync();
+        Assert.Equal((true, false, "buildingAverage"), (One(m, a)["isResolved"]!.GetValue<bool>(), One(m, a)["needsSharing"]!.GetValue<bool>(), Text(One(m, a), "sharing")));
+        Assert.Equal(60, One(m, b).Number("manipulationRate"));
+        await c.PutAsync($"meters/{w}/index", new { index = 4 });
+        Assert.Equal(2, (await MissingAsync()).Count);
+
+        // Su faturası yalnızca saklanır, tutarları değiştirmez. Son ödeme fatura tarihinden sonra olmalıdır.
+        var body = TermBodies.Create("1", (s.Building, 9000));
+        body["dueDate"] = body["billDate"]!.GetValue<string>();
+        Assert.NotNull((await c.FailsAsync(HttpStatusCode.BadRequest, "POST", "terms", body))["fields"]!["dueDate"]);
+        var plain = await c.TermAsync(TermBodies.Create("1", (s.Building, 9000)));
+        var before = await c.GetAsync($"terms/{plain}");
+        await c.PostAsync("terms/delete", TermBodies.Ids(plain));
+        body = TermBodies.Create("1", (s.Building, 9000));
+        body["buildings"]![0]!["waterInvoiceAmount"] = -1;
+        Assert.NotNull((await c.FailsAsync(HttpStatusCode.BadRequest, "POST", "terms", body))["fields"]![$"water:{s.Building}"]);
+        body["buildings"]![0]!["waterInvoiceAmount"] = 4321.5;
+        var id = await c.TermAsync(body);
+        var after = await c.GetAsync($"terms/{id}");
+        Assert.Equal(4321.5, after.Number("waterInvoiceAmount"));
+        Assert.Equal(before.Number("invoiceTotal"), after.Number("invoiceTotal"));
+
+        // Onaydan sonra seçimler kalkar; sayaç yeni dönemde yeniden sorulur.
+        await c.PostAsync("terms/approve", TermBodies.Ids(id));
+        Assert.Equal("none", Text(await c.MeterAsync(s.Building, a), "sharing"));
+        Assert.Null((await c.MeterAsync(s.Building, b))["manipulationRate"]);
+    }
+
+    [Fact]
     public async Task Devir_donemi_fatura_cikarmadan_endeksi_tasir_ve_silinen_bina_faturasi_kalir()
     {
         var c = (await rig.ResellerAsync()).Client;

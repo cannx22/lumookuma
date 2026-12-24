@@ -252,7 +252,8 @@ export type Term = Omit<TermListItem, 'groupId' | 'invoiceCount' | 'isApproved'>
   gasPriceType: 'invoiced' | 'inferred'
   billDate: string | null
   parameters: { gasInvoiceAmount: number; waterUnitPrice: number; serviceFee: number; manipulationRate: number; sharedRate: number; waterTemperature: number; lowerCalorificValue: number }
-  summary: { invoicedFloorArea: number; hotWaterUsage: number; averageUsagePerM2: number; invoicedGasUsage: number; waterHeatingCost: number }
+  summary: { invoicedFloorArea: number; hotWaterUsage: number; averageUsagePerM2: number; invoicedGasUsage: number; waterHeatingCost: number; waterHeatingCostPerM3: number; heatingCost: number; heatingCostPerM2: number; heatingUnitPrice: number; sharedGasCost: number; hotWaterCityCost: number }
+  waterInvoiceAmount: number | null
   gasUnitPrice: number
   uninvoicedExtraCosts: number
   undistributedExemptions: number
@@ -276,8 +277,9 @@ export type TermDraft = {
   waterTemperature: number
   lowerCalorificValue: number
   meterCount: number
-  missing: { flat: string; number: string; type: MeterType; reason: string }[]
+  missing: MissingMeter[]
 }
+export type MissingMeter = { id: string; flat: string; flatType: Flat['type']; occupantName: string | null; number: string; type: MeterType; firstIndex: number | null; lastIndex: number | null; reason: string; sharing: Sharing; manipulationRate: number | null; isResolved: boolean; needsSharing: boolean }
 export type ExtraCost = { id: string; description: string; amount: number; sharing: CostSharing; isRecurring: boolean; isEnabled: boolean; flatIds: string[] }
 export type SheetResult = {
   applied: boolean

@@ -82,7 +82,7 @@ public class DocumentTests(Rig rig) : IClassFixture<Rig>
     {
         var detail = new Invoice { FlatId = Guid.NewGuid(), Total = 10, ServiceFee = 10 };
         var invoice = new InvoiceDto(Guid.NewGuid(), detail.FlatId, 1, "1", Lumo.Core.Properties.FlatType.Flat, 100, "Ad", null, 10, detail, [], InvoiceLines.Of(detail, TermType.Winter, []), []);
-        var term = new TermDto(Guid.NewGuid(), Guid.NewGuid(), "Bina", null, null, "Dönem", TermType.Winter, GasPriceType.Invoiced, DateTime.UtcNow, DateTime.UtcNow, null, null, new(), new(), 1, 10, 0, 0, null, null, [], null, null, false, DateTime.UtcNow, [invoice]);
+        var term = new TermDto(Guid.NewGuid(), Guid.NewGuid(), "Bina", null, null, "Dönem", TermType.Winter, GasPriceType.Invoiced, DateTime.UtcNow, DateTime.UtcNow, null, null, new(), new(), null, 1, 10, 0, 0, null, null, [], null, null, false, DateTime.UtcNow, [invoice]);
         foreach (var logo in new byte[]?[] { null, [0x89, 0x50, 0x4E, 0x47, 1, 2, 3], Convert.FromBase64String(Logo) })
             Assert.NotEmpty(InvoicePdf.A5([term], new("Bayi", null, null, null, logo)));
     }

@@ -24,6 +24,8 @@ public class BillingTerm : Entity, IResellerOwned, ISoftDelete, ISearchable
     public DateOnly? DueDate { get; init; }
     public required BillingParameters Parameters { get; init; }
     public required BillingSummary Summary { get; init; }
+    /// <summary>Şebeke suyu faturası; yalnızca bilgi olarak saklanır, hesaba girmez.</summary>
+    public decimal? WaterInvoiceAmount { get; init; }
     /// <summary>Hesapta kullanılan gaz birim fiyatı.</summary>
     public decimal GasUnitPrice { get; init; }
     public decimal InvoiceTotal { get; init; }

@@ -8,13 +8,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lumo.Core.Terms;
 
-public sealed record BuildingAmount(Guid BuildingId, decimal GasInvoiceAmount);
+/// <param name="WaterInvoiceAmount">Yalnızca bilgi olarak saklanır, hesaba girmez (eski sistemdeki gibi).</param>
+public sealed record BuildingAmount(Guid BuildingId, decimal GasInvoiceAmount, decimal? WaterInvoiceAmount = null);
 public sealed record CreateTerms(IReadOnlyList<BuildingAmount>? Buildings, string? Name, TermType Type, GasPriceType GasPriceType, DateOnly? BillDate, DateOnly? DueDate, decimal GasUnitPrice, decimal WaterUnitPrice,
     decimal ServiceFee, int ManipulationRate, int SharedRate, int WaterTemperature, int LowerCalorificValue, string? Description, string? Reminder);
 public sealed record ResetTerms(IReadOnlyList<Guid>? BuildingIds, string? Name);
 public sealed record TermIds(IReadOnlyList<Guid>? Ids);
 
-public sealed record MissingMeter(string Flat, string Number, MeterType Type, string Reason);
+/// <summary>Bu dönemde okunamamış sayaç. Paylaşım tipi seçilmişse <paramref name="IsResolved"/> olur; seçim değiştirilebilsin diye listede kalır.
+/// <paramref name="NeedsSharing"/>: eski ekrandaki kural; bu dönemde hiç okunamamış kalorimetre için seçim yapılmadan dönem formu ilerlemez.</summary>
+public sealed record MissingMeter(Guid Id, string Flat, FlatType FlatType, string? OccupantName, string Number, MeterType Type, double? FirstIndex, double? LastIndex, string Reason, SharingType Sharing, int? ManipulationRate, bool IsResolved, bool NeedsSharing);
 /// <summary>Dönem ekranının açılış bilgisi: önerilen değerler ve okuması eksik sayaçlar.</summary>
 public sealed record TermDraft(Guid BuildingId, string BuildingName, DateTime? StartsAt, string? Blocked, decimal GasUnitPrice, decimal WaterUnitPrice, decimal ServiceFee, int ManipulationRate, int SharedRate,
     int WaterTemperature, int LowerCalorificValue, int MeterCount, IReadOnlyList<MissingMeter> Missing);
@@ -23,9 +26,9 @@ public sealed record TermListItem(Guid Id, Guid BuildingId, string BuildingName,
     decimal InvoiceTotal, int InvoiceCount, bool IsApproved, DateTime CreatedAt);
 public sealed record InvoiceDto(Guid Id, Guid FlatId, int SubscriberNo, string FlatNumber, FlatType FlatType, float FloorArea, string? OccupantName, string? Phone, decimal Total, Invoice Detail,
     IReadOnlyList<InvoiceMeterDto> Meters, IReadOnlyList<InvoiceLine> Lines, IReadOnlyList<string> Notes);
-public sealed record InvoiceMeterDto(string Number, MeterType Type, double? FirstIndex, double? LastIndex, double CarriedUsage, double Usage, DateTime? FirstReadingAt, DateTime? LastReadingAt, bool IsDefective, SharingType Sharing, bool IsExempt);
+public sealed record InvoiceMeterDto(string Number, MeterType Type, double? FirstIndex, double? LastIndex, double CarriedUsage, double Usage, DateTime? FirstReadingAt, DateTime? LastReadingAt, bool IsDefective, SharingType Sharing, bool IsExempt, decimal? ExemptAmount);
 public sealed record TermDto(Guid Id, Guid BuildingId, string BuildingName, Guid? SiteId, string? SiteName, string Name, TermType Type, GasPriceType GasPriceType, DateTime StartsAt, DateTime EndsAt, DateOnly? BillDate, DateOnly? DueDate,
-    BillingParameters Parameters, BillingSummary Summary, decimal GasUnitPrice, decimal InvoiceTotal, decimal UninvoicedExtraCosts, decimal UndistributedExemptions, string? Description, string? Reminder,
+    BillingParameters Parameters, BillingSummary Summary, decimal? WaterInvoiceAmount, decimal GasUnitPrice, decimal InvoiceTotal, decimal UninvoicedExtraCosts, decimal UndistributedExemptions, string? Description, string? Reminder,
     IReadOnlyList<TermExtraCost> ExtraCosts, DateTime? ApprovedAt, string? ApprovedBy, bool CanRevert, DateTime CreatedAt, IReadOnlyList<InvoiceDto> Invoices);
 
 public sealed class TermService(AppDb db, CurrentUser current, TimeProvider clock)
@@ -55,10 +58,10 @@ public sealed class TermService(AppDb db, CurrentUser current, TimeProvider cloc
         return terms.OrderBy(x => x.BuildingName, ByName).Select(t =>
         {
             var meters = t.Meters.ToLookup(x => x.FlatId);
-            return new TermDto(t.Id, t.BuildingId, t.BuildingName, t.SiteId, t.SiteName, t.Name, t.Type, t.GasPriceType, t.StartsAt, t.EndsAt, t.BillDate, t.DueDate, t.Parameters, t.Summary, t.GasUnitPrice, t.InvoiceTotal,
+            return new TermDto(t.Id, t.BuildingId, t.BuildingName, t.SiteId, t.SiteName, t.Name, t.Type, t.GasPriceType, t.StartsAt, t.EndsAt, t.BillDate, t.DueDate, t.Parameters, t.Summary, t.WaterInvoiceAmount, t.GasUnitPrice, t.InvoiceTotal,
                 t.UninvoicedExtraCosts, t.UndistributedExemptions, t.Description, t.Reminder, t.ExtraCosts, t.ApprovedAt, t.ApprovedBy is { } u ? names.GetValueOrDefault(u) : null, t.ApprovedAt is not null && last.Contains(t.Id), t.CreatedAt,
                 t.Invoices.OrderBy(x => x.SortKey, StringComparer.Ordinal).Select(i => new InvoiceDto(i.Id, i.FlatId, i.SubscriberNo, i.FlatNumber, i.FlatType, i.FloorArea, i.OccupantName, i.Phone, i.Total, i.Detail,
-                    meters[i.FlatId].OrderBy(m => m.Type).ThenBy(m => m.Number).Select(m => new InvoiceMeterDto(m.Number, m.Type, m.FirstIndex, m.LastIndex, m.CarriedUsage, m.Usage, m.FirstReadingAt, m.LastReadingAt, m.IsDefective, m.Sharing, m.IsExempt)).ToList(),
+                    meters[i.FlatId].OrderBy(m => m.Type).ThenBy(m => m.Number).Select(m => new InvoiceMeterDto(m.Number, m.Type, m.FirstIndex, m.LastIndex, m.CarriedUsage, m.Usage, m.FirstReadingAt, m.LastReadingAt, m.IsDefective, m.Sharing, m.IsExempt, m.ExemptAmount)).ToList(),
                     InvoiceLines.Of(i.Detail, t.Type, t.ExtraCosts), i.Detail.Notes.Select(NoteText).ToList())).ToList());
         }).ToList();
     }
@@ -74,7 +77,11 @@ public sealed class TermService(AppDb db, CurrentUser current, TimeProvider cloc
             var input = Input(flats, [], type, GasPriceType.Invoiced, new());
             var types = BillingEngine.MeterTypes(type);
             var byId = flats.SelectMany(f => f.Meters.Select(m => (f, m))).ToDictionary(x => x.m.Id);
-            var missing = BillingEngine.MissingReadings(input).Select(m => byId[m.Id]).Select(x => new MissingMeter(x.f.Number, x.m.Number, x.m.Type, MissingReason(x.m))).ToList();
+            var open = BillingEngine.MissingReadings(input).Select(m => m.Id).ToHashSet();
+            var unread = input with { Flats = input.Flats.Select(f => f with { Meters = f.Meters.Select(m => m with { Sharing = SharingType.None }).ToList() }).ToList() };
+            var missing = BillingEngine.MissingReadings(unread).Select(m => byId[m.Id]).Select(x => new MissingMeter(x.m.Id, x.f.Number, x.f.Type, x.f.OccupantName, x.m.Number, x.m.Type, x.m.FirstIndex, x.m.LastIndex,
+                MissingReason(x.m), x.m.Sharing, x.m.ManipulationRate, !open.Contains(x.m.Id),
+                x.m is { Type: MeterType.Calorimeter, Sharing: SharingType.None } && (x.m.IsDefective || x.m.TermLastReadingAt is null))).ToList();
             string? blocked = null;
             DateTime? start = null;
             if (await db.Terms.AnyAsync(x => x.BuildingId == b.Id && x.ApprovedAt == null, ct)) blocked = "Onay bekleyen bir dönem var. Önce onu onaylayın veya silin.";
@@ -93,7 +100,7 @@ public sealed class TermService(AppDb db, CurrentUser current, TimeProvider cloc
         v.Check(Enum.IsDefined(input.GasPriceType), "gasPriceType", "Gaz fiyatının nasıl belirleneceğini seçin.");
         v.Check(input.BillDate is not null, "billDate", "Fatura tarihini girin.");
         v.Check(input.DueDate is not null, "dueDate", "Son ödeme tarihini girin.");
-        v.Check(input.DueDate is null || input.BillDate is null || input.DueDate >= input.BillDate, "dueDate", "Fatura tarihinden önce olamaz.");
+        v.Check(input.DueDate is null || input.BillDate is null || input.DueDate > input.BillDate, "dueDate", "Fatura tarihinden sonra olmalıdır.");
         v.Check(input.GasPriceType != GasPriceType.Invoiced || input.GasUnitPrice is > 0 and < 1_000_000, "gasUnitPrice", "Sıfırdan büyük bir fiyat girin.");
         v.Check(input.WaterUnitPrice is >= 0 and < 1_000_000, "waterUnitPrice", "Geçerli bir tutar girin.");
         v.Check(input.ServiceFee is >= 0 and < 1_000_000, "serviceFee", "Geçerli bir tutar girin.");
@@ -103,15 +110,17 @@ public sealed class TermService(AppDb db, CurrentUser current, TimeProvider cloc
         v.Check(input.LowerCalorificValue is > 0 and <= 100_000, "lowerCalorificValue", "Sıfırdan büyük bir değer girin.");
         var (description, reminder) = (v.Optional("description", input.Description, 500), v.Optional("reminder", input.Reminder, 300));
         foreach (var b in input.Buildings ?? []) v.Check(b.GasInvoiceAmount is > 0 and < 1_000_000_000, $"gas:{b.BuildingId}", "Gaz faturası tutarını girin.");
+        foreach (var b in input.Buildings ?? []) v.Check(b.WaterInvoiceAmount is null or (>= 0 and < 1_000_000_000), $"water:{b.BuildingId}", "Geçerli bir tutar girin.");
         v.ThrowIfInvalid();
         return await ForBuildingsAsync(input.Buildings!.Select(x => x.BuildingId).ToList(), async (b, group) =>
         {
+            var bills = input.Buildings!.First(x => x.BuildingId == b.Id);
             var p = new BillingParameters
             {
                 LowerCalorificValue = input.LowerCalorificValue, WaterTemperature = input.WaterTemperature, GasUnitPrice = input.GasPriceType == GasPriceType.Invoiced ? input.GasUnitPrice : 0,
-                GasInvoiceAmount = input.Buildings!.First(x => x.BuildingId == b.Id).GasInvoiceAmount, WaterUnitPrice = input.WaterUnitPrice, ServiceFee = input.ServiceFee, ManipulationRate = input.ManipulationRate, SharedRate = input.SharedRate
+                GasInvoiceAmount = bills.GasInvoiceAmount, WaterUnitPrice = input.WaterUnitPrice, ServiceFee = input.ServiceFee, ManipulationRate = input.ManipulationRate, SharedRate = input.SharedRate
             };
-            var id = await AddTermAsync(b, group, name, input.Type, input.GasPriceType, p, input.BillDate, input.DueDate, description, reminder, ct);
+            var id = await AddTermAsync(b, group, name, input.Type, input.GasPriceType, p, input.BillDate, input.DueDate, description, reminder, ct, bills.WaterInvoiceAmount);
             // Son kullanılan değerler sonraki dönemin önerisi olur (eski sistemdeki gibi).
             if (input.GasPriceType == GasPriceType.Invoiced) b.GasUnitPrice = input.GasUnitPrice;
             (b.WaterUnitPrice, b.ServiceFee, b.ManipulationRate, b.SharedRate, b.WaterTemperature, b.LowerCalorificValue) =
@@ -163,7 +172,7 @@ public sealed class TermService(AppDb db, CurrentUser current, TimeProvider cloc
         return $" {string.Join(", ", names)}{(ids.Count > names.Count ? $" ve {ids.Count - names.Count} sayaç daha" : "")}.";
     }
 
-    private async Task<Guid> AddTermAsync(Building b, Guid? group, string name, TermType type, GasPriceType priceType, BillingParameters p, DateOnly? billDate, DateOnly? dueDate, string? description, string? reminder, CancellationToken ct)
+    private async Task<Guid> AddTermAsync(Building b, Guid? group, string name, TermType type, GasPriceType priceType, BillingParameters p, DateOnly? billDate, DateOnly? dueDate, string? description, string? reminder, CancellationToken ct, decimal? waterInvoiceAmount = null)
     {
         if (await db.Terms.AnyAsync(x => x.BuildingId == b.Id && x.ApprovedAt == null, ct)) throw AppException.Rule("pending_term", "Onay bekleyen bir dönem var. Önce onu onaylayın veya silin.");
         var flats = await FlatsAsync(b.Id, ct);
@@ -174,7 +183,7 @@ public sealed class TermService(AppDb db, CurrentUser current, TimeProvider cloc
         var used = input.ExtraCosts.Select(x => x.Id).ToHashSet();
         var term = new BillingTerm
         {
-            ResellerId = b.ResellerId, BuildingId = b.Id, BuildingName = b.Name, SiteId = b.SiteId, SiteName = b.Site?.Name, GroupId = group, Name = name, Type = type, GasPriceType = priceType, StartsAt = start, EndsAt = Now, BillDate = billDate, DueDate = dueDate, Parameters = p, Summary = result.Summary,
+            ResellerId = b.ResellerId, BuildingId = b.Id, BuildingName = b.Name, SiteId = b.SiteId, SiteName = b.Site?.Name, GroupId = group, Name = name, Type = type, GasPriceType = priceType, StartsAt = start, EndsAt = Now, BillDate = billDate, DueDate = dueDate, Parameters = p, Summary = result.Summary, WaterInvoiceAmount = waterInvoiceAmount,
             GasUnitPrice = result.GasUnitPrice, InvoiceTotal = result.Invoices.Sum(x => x.Total), UninvoicedExtraCosts = result.UninvoicedExtraCosts, UndistributedExemptions = result.UndistributedExemptions,
             Description = description, Reminder = reminder, CreatedBy = current.UserId,
             ExtraCosts = costs.Where(x => used.Contains(x.Id)).Select(x => new TermExtraCost(x.Id, x.Description, x.Amount, x.Sharing, x.IsRecurring)).ToList()

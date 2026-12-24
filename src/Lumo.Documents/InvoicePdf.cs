@@ -123,7 +123,7 @@ public static class InvoicePdf
 
     private static string[] MeterCells(InvoiceMeterDto m) =>
     [
-        MeterName(m.Type) + (m.IsDefective ? " (okunamadı)" : "") + (m.IsExempt ? " (muaf)" : ""), Masked(m.Number),
+        MeterName(m.Type) + (m.IsDefective ? " (okunamadı)" : "") + (m.IsExempt ? m.ExemptAmount > 0 ? $" (muaf, en çok {Tr.Money(m.ExemptAmount.Value)})" : " (muaf)" : ""), Masked(m.Number),
         $"{Tr.Number(m.FirstIndex)}\n{Tr.Date(m.FirstReadingAt)}", $"{Tr.Number(m.LastIndex)}\n{Tr.Date(m.LastReadingAt)}", $"{Tr.Number(m.Usage)} {Unit(m.Type)}"
     ];
 
@@ -131,6 +131,7 @@ public static class InvoicePdf
     {
         var (s, p) = (t.Summary, t.Parameters);
         yield return $"gaz faturası {Tr.Money(p.GasInvoiceAmount)}";
+        if (t.WaterInvoiceAmount > 0) yield return $"su faturası {Tr.Money(t.WaterInvoiceAmount.Value)}";
         yield return $"gaz birim fiyatı {Tr.Money(t.GasUnitPrice)}/m³";
         yield return $"su birim fiyatı {Tr.Money(p.WaterUnitPrice)}/m³";
         yield return $"faturalanan alan {Tr.Number(s.InvoicedFloorArea, 1)} m²";
@@ -138,9 +139,11 @@ public static class InvoicePdf
         {
             yield return $"suyu ısıtma gideri {Tr.Money(s.WaterHeatingCost)}";
             yield return $"toplam ısınma tüketimi {Tr.Number(s.InvoicedGasUsage, 1)} kWh, ortalama {Tr.Number(s.AverageUsagePerM2, 2)} kWh/m²";
+            yield return $"ısınma birim gideri {Tr.Money(s.HeatingUnitPrice)}/kWh, alan başına {Tr.Money(s.HeatingCostPerM2)}/m²";
             yield return $"ortak alan oranı %{p.SharedRate}, en az ısınma payı %{p.ManipulationRate}";
         }
         yield return $"sıcak su {Tr.Number(s.HotWaterUsage, 1)} m³, {p.WaterTemperature} °C";
+        if (s.WaterHeatingCostPerM3 > 0) yield return $"suyu ısıtma birim gideri {Tr.Money(s.WaterHeatingCostPerM3)}/m³";
         yield return $"alt ısıl değer {Tr.Number(p.LowerCalorificValue)} kcal/m³";
     }
 

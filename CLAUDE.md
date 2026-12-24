@@ -38,6 +38,9 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Sayaç düzenleme isteği endeks değiştirmez; endeks yalnızca `/meters/{id}/index` ve okuma ile değişir.
 - **Hesaplama mantığı kullanıcı onayı olmadan değişmez.** Onaylı düzeltmeler aşağıdadır.
 - Dönem (`TermService`): bina satırı kilitlenir, binada tek onaysız dönem olur. Daire ve sayaç bilgisi döneme kopyalanır; sonradan değişse de fatura değişmez. Onay endeksi devreder, geri alma eski haline döndürür; dönemden sonra gelen okuma ve sayaç değişimi ikisinde de korunur.
+- Dönem formu eski sihirbazın beş adımını tek sayfada yapar (`terms.tsx`, `missing.tsx`): okunamayan sayaca son endeks veya kalorimetreye paylaşım tipi (tek tek/toplu; yalnız bu dönem için, `isPersistent=false`), ek giderler, fiyatlar, gaz ve su faturası. Kışın hiç okunamamış kalorimetrenin tipi seçilmeden form gönderilmez (`NeedsSharing`). Özel oran yalnız "en düşük" seçiminde sorulur, diğerlerinde silinir.
+- Dönem adı önerisi: ayın 15'inden önce geçen ay. Sitede en az ısınma payı 0 ise 70 önerilir. Son ödeme, fatura tarihinden sonra olmalıdır. Su faturası yalnız bilgidir, hesaba girmez.
+- Eski üst sınırlar (gaz faturası 500.000, su faturası 100.000, gaz birim fiyatı 150, su birim fiyatı 1.000, hizmet bedeli 150) engel değil, onay sorusudur.
 - Fatura satırları tek yerden (`InvoiceLines`) üretilir ve toplamları her zaman fatura toplamıdır; ekran, PDF ve fiş aynı satırları kullanır.
 - Excel aktarımı (`MeterSheetService`) önce ön izlenir; hata varsa hiçbir satır işlenmez. Eski tarihli dosya yeni okumayı ezmez.
 - Hesap geçişi (`/auth/resellers`, `/auth/switch-reseller`) yöneticinin kendi rolüyle denetlenir (`CurrentUser.CanSwitch`); bir bayinin kapsamında çalışmaz, yoksa o bayinin kayıtlarına başka bayinin adı yazılır.

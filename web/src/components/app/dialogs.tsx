@@ -21,7 +21,7 @@ export function FormDialog({ title, description, busy, submit = 'Kaydet', disabl
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription className={description ? undefined : 'sr-only'}>{description ?? title}</DialogDescription></DialogHeader>
-        <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
+        <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); /* Dönem formunun içinden açılınca dıştaki form gönderilmesin. */ e.stopPropagation(); onSubmit() }}>
           {children}
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>

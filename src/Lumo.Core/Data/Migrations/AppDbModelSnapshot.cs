@@ -1428,6 +1428,10 @@ namespace Lumo.Core.Data.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<decimal?>("WaterInvoiceAmount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("water_invoice_amount");
+
                     b.HasKey("Id")
                         .HasName("pk_terms");
 
