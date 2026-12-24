@@ -330,6 +330,22 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Modemin_anlasilmayan_yaniti_kullaniciya_gosterilir()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var (b, ids) = await BuildingAsync(c, "Anlaşılmayan", "15000001");
+        var imei = NewImei();
+        await c.PostAsync("modems", ModemBody(imei, b));
+        var meter = M("15000001", 10);
+        meter.Distort = _ => "ERROR TIMEOUT";
+        await using var modem = await ConnectAsync(imei, meter);
+        Assert.Equal(1, (await DoneAsync(c, b))["failed"]!.GetValue<int>());
+        var m = await c.MeterAsync(b, ids[0]);
+        Assert.Contains("ERROR TIMEOUT", m["problem"]!.GetValue<string>());
+        Assert.Null(Last(m));
+    }
+
+    [Fact]
     public async Task Iki_modemli_binada_her_sayac_ulasabilen_modemden_okunur()
     {
         var c = (await rig.ResellerAsync()).Client;

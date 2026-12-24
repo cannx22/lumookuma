@@ -130,11 +130,18 @@ public sealed class ModemConnection : IAsyncDisposable
     {
         while (_lines.Reader.TryRead(out _)) { }
         await SendAsync(command);
+        _log.LogInformation("{Endpoint} sayaç {Number} >> {Command}", Endpoint, number, command);
         string? problem = null;
         var deadline = DateTime.UtcNow + _o.ResponseTimeout;
         while (await NextLineAsync(deadline) is { } line)
         {
-            if (MBus.ExtractFrame(line) is not { } frame) continue;
+            _log.LogInformation("{Endpoint} sayaç {Number} << {Line}", Endpoint, number, Printable(line, 1000));
+            if (MBus.ExtractFrame(line) is not { } frame)
+            {
+                // Hat gürültüsü olabilir, beklemeye devam edilir. Başka yanıt gelmezse kullanıcı modemin ne gönderdiğini görür.
+                if (line.Trim().Length > 0) problem ??= $"Modem yanıt verdi ama sayaç verisi göndermedi: {Printable(line, 60)}";
+                continue;
+            }
             await _server.WorkAsync(w => w.TouchAsync(modemId, _id, true, _closed.Token));
             if (MBus.Parse(frame) is not { } telegram)
             {
@@ -145,6 +152,7 @@ public sealed class ModemConnection : IAsyncDisposable
             // Önceki sayacın geç kalan yanıtı olabilir. Başka sayacın değeri asla bu sayaca yazılmaz.
             problem = $"Yanıt başka bir sayaçtan geldi ({telegram.Number}).";
         }
+        if (problem is null) _log.LogWarning("{Endpoint} sayaç {Number}: {Seconds} saniyede yanıt gelmedi", Endpoint, number, _o.ResponseTimeout.TotalSeconds);
         return (null, problem);
     }
 
@@ -197,7 +205,7 @@ public sealed class ModemConnection : IAsyncDisposable
         await _client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(line + "\r\n"), limit.Token);
     }
 
-    private static string Printable(string s) => new(s.Take(200).Select(c => char.IsControl(c) || c > 126 ? '.' : c).ToArray());
+    private static string Printable(string s, int max = 200) => new(s.Take(max).Select(c => char.IsControl(c) || c > 126 ? '.' : c).ToArray());
 
     public async ValueTask DisposeAsync()
     {
