@@ -23,6 +23,8 @@ public sealed class ModemConnection : IAsyncDisposable
     private readonly Guid _id = Guid.NewGuid();
     private Task _pump = Task.CompletedTask;
     private Guid? _lastFailed;
+    /// <summary>Son komuttan sonra bu ana kadar gelen her bayt kayda yazılır; geç kalan veya satır sonu olmayan yanıt da görünür.</summary>
+    private long _traceUntil;
 
     public string Endpoint { get; }
     public Guid? ModemId { get; private set; }
@@ -127,13 +129,13 @@ public sealed class ModemConnection : IAsyncDisposable
     private async Task<(MBusTelegram?, string?)> ExchangeAsync(Guid modemId, string command, string number)
     {
         while (_lines.Reader.TryRead(out _)) { }
+        Volatile.Write(ref _traceUntil, Environment.TickCount64 + 120_000);
         await SendAsync(command);
         _log.LogInformation("{Endpoint} sayaç {Number} >> {Command}", Endpoint, number, command);
         string? problem = null;
         var deadline = DateTime.UtcNow + _o.ResponseTimeout;
         while (await NextLineAsync(deadline) is { } line)
         {
-            _log.LogInformation("{Endpoint} sayaç {Number} << {Line}", Endpoint, number, Printable(line, 1000));
             if (MBus.ExtractFrame(line) is not { } frame)
             {
                 // Hat gürültüsü olabilir, beklemeye devam edilir. Başka yanıt gelmezse kullanıcı modemin ne gönderdiğini görür.
@@ -163,6 +165,9 @@ public sealed class ModemConnection : IAsyncDisposable
             var stream = _client.GetStream();
             int read;
             while ((read = await stream.ReadAsync(buffer, _closed.Token)) > 0)
+            {
+                if (Environment.TickCount64 < Volatile.Read(ref _traceUntil))
+                    _log.LogInformation("{Endpoint} << {Count} bayt: {Data}", Endpoint, read, Printable(Encoding.Latin1.GetString(buffer, 0, read).Replace("\r", "\\r").Replace("\n", "\\n"), 1500));
                 for (var i = 0; i < read; i++)
                 {
                     var c = (char)buffer[i];
@@ -173,6 +178,7 @@ public sealed class ModemConnection : IAsyncDisposable
                     }
                     else if (line.Length <= MaxLine) line.Append(c);
                 }
+            }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException or InvalidOperationException) { }
         finally
