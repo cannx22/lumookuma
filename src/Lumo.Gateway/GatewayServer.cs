@@ -12,8 +12,8 @@ public sealed record GatewayOptions
     public IPAddress Listen { get; init; } = IPAddress.Any;
     /// <summary>Modemin bağlandıktan sonra kendini tanıtması için tanınan süre.</summary>
     public TimeSpan HelloTimeout { get; init; } = TimeSpan.FromSeconds(90);
-    /// <summary>Tanışmadan sonra ilk komuta kadar beklenir; modem hattını hazırlar.</summary>
-    public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(10);
+    /// <summary>Tanışmadan sonra bu süre boyunca modeme hiçbir şey gönderilmez; modem hattını hazırlar.</summary>
+    public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(40);
     /// <summary>İş yokken canlılık işareti gönderme ve yeni iş arama aralığı.</summary>
     public TimeSpan Poll { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan ResponseTimeout { get; init; } = TimeSpan.FromSeconds(30);

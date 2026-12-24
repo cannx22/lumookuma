@@ -99,11 +99,14 @@ public sealed class GatewayWork(AppDb db, TimeProvider clock, GatewayWorkOptions
     /// Okunan değeri yazar. Okuma sürerken sayaç silindi, numarası değişti, modem taşındı veya iş iptal edildiyse sonuç atılır:
     /// eski kimliğe veya eski binaya hiçbir şey yazılmaz.
     /// </summary>
-    public Task CompleteAsync(Guid jobId, Guid connectionId, MBusTelegram telegram, bool usedFcb, CancellationToken ct) => WriteAsync(jobId, connectionId, async (job, meter, modem) =>
+    public Task CompleteAsync(Guid jobId, Guid connectionId, MBusTelegram telegram, bool usedFcb, bool usedReset, CancellationToken ct) => WriteAsync(jobId, connectionId, async (job, meter, modem) =>
     {
         var at = Now;
         var v = telegram.ValuesFor(meter.Type);
         (meter.LastAttemptAt, meter.Manufacturer, meter.ModelVersion, meter.UseFcb, meter.ReachedByModemId) = (at, telegram.Manufacturer, telegram.Version, usedFcb, modem.Id);
+        // Binanın istediği sıfırlama biçimi yeni öğrenildiyse bekleyen sayaçlar bu biçimle baştan denenir.
+        if (await db.Buildings.Where(x => x.Id == job.BuildingId && x.ResetViaNetworkLayer != usedReset).ExecuteUpdateAsync(s => s.SetProperty(x => x.ResetViaNetworkLayer, usedReset), ct) == 1)
+            await db.ReadingJobs.Where(x => x.BuildingId == job.BuildingId && x.Status == JobStatus.Pending).ExecuteUpdateAsync(s => s.SetProperty(x => x.FailedBy, new List<Guid>()), ct);
         if (v.Index is not { } index || index < 0) return await FailOnceAsync(job, meter, modem, "Yanıtta endeks bulunamadı. Sayaç tipi yanlış seçilmiş olabilir.", ct);
         if (meter.FirstIndex > index)
             return FailForGood(job, meter, $"Okunan endeks ({Text(index)}) dönemin ilk endeksinden ({Text(meter.FirstIndex.Value)}) küçük. Sayaç değiştiyse \"Sayaç değişti\" işlemini yapın.");

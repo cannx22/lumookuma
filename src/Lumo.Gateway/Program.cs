@@ -6,13 +6,14 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = Host.CreateApplicationBuilder(args);
 var config = builder.Configuration;
+builder.Logging.AddSimpleConsole(o => { o.SingleLine = true; o.TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff "; o.UseUtcTimestamp = true; });
 var connection = config["DATABASE_URL"] is { Length: > 0 } v ? v : throw new InvalidOperationException("DATABASE_URL ortam değişkeni tanımlı olmalıdır. Bkz. .env.example");
 builder.Services.AddDbContext<AppDb>(o => o.UseNpgsql(connection).UseSnakeCaseNamingConvention());
 // Süreler gerçek modemle denenirken yeniden derlemeden ayarlanabilsin diye ortamdan okunur.
 TimeSpan Seconds(string key, int value) => TimeSpan.FromSeconds(config.GetValue(key, value));
 var options = new GatewayOptions
 {
-    Port = config.GetValue("MODEM_PORT", 1071), SettleDelay = Seconds("MODEM_SETTLE_SECONDS", 10), Poll = Seconds("MODEM_POLL_SECONDS", 5),
+    Port = config.GetValue("MODEM_PORT", 1071), SettleDelay = Seconds("MODEM_SETTLE_SECONDS", 40), Poll = Seconds("MODEM_POLL_SECONDS", 5),
     ResponseTimeout = Seconds("MODEM_RESPONSE_SECONDS", 30), RetryDelay = Seconds("MODEM_RETRY_SECONDS", 10)
 };
 builder.Services.AddSingleton(options);

@@ -346,6 +346,23 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Diger_sifirlama_bicimi_kendiliginden_denenir_ve_bina_icin_hatirlanir()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var (b, _) = await BuildingAsync(c, "Sıfırlama", "17000001", "17000002");
+        var imei = NewImei();
+        await c.PostAsync("modems", ModemBody(imei, b));
+        SimulatedMeter Fd(string n) => new() { Number = n, Index = 5, NeedsNetworkReset = true };
+        await using var modem = await ConnectAsync(imei, Fd("17000001"), Fd("17000002"));
+        Assert.Equal(2, (await DoneAsync(c, b))["done"]!.GetValue<int>());
+        Assert.True(await Db(db => db.Buildings.Where(x => x.Id == b).Select(x => x.ResetViaNetworkLayer).SingleAsync()));
+        modem.Asked.Clear();
+        await c.PostAsync($"buildings/{b}/reading", new { });
+        await DoneAsync(c, b);
+        Assert.Equal(["17000001", "17000002"], modem.Asked);
+    }
+
+    [Fact]
     public async Task Modemin_anlasilmayan_yaniti_kullaniciya_gosterilir()
     {
         var c = (await rig.ResellerAsync()).Client;

@@ -16,6 +16,8 @@ public sealed class SimulatedMeter
     public double ReturnTemp { get; set; } = 38.2;
     /// <summary>Bazı sayaçlar yalnızca FCB bitli, bazıları yalnızca FCB bitsiz seçme komutuna yanıt verir. Boşsa ikisine de.</summary>
     public bool? NeedsFcb { get; init; }
+    /// <summary>Yalnızca bu sıfırlama biçiminden sonra yanıt verir (true: FD, false: FE). Boşsa ikisine de.</summary>
+    public bool? NeedsNetworkReset { get; init; }
     public bool Silent { get; set; }
     /// <summary>Gönderilecek satırı değiştirir (bozuk yanıt denemek için).</summary>
     public Func<string, string>? Distort { get; set; }
@@ -86,7 +88,7 @@ public sealed class SimulatedModem(string imei) : IAsyncDisposable
                 Asked.Enqueue(number);
                 Log?.Invoke($"İstendi: {number}{(fcb ? " (FCB)" : "")}");
                 if (BeforeRespond is { } hook && !await hook(number)) continue;
-                if (!Meters.TryGetValue(number.TrimStart('0'), out var m) || m.Silent || m.NeedsFcb is { } f && f != fcb) continue;
+                if (!Meters.TryGetValue(number.TrimStart('0'), out var m) || m.Silent || m.NeedsFcb is { } f && f != fcb || m.NeedsNetworkReset is { } r && r != line.StartsWith("10;40;FD")) continue;
                 await Task.Delay(Delay);
                 await SendAsync(m.Respond());
                 Log?.Invoke($"Yanıt: {number} = {m.Index.ToString(CultureInfo.InvariantCulture)}");
