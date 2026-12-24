@@ -415,7 +415,13 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
         await using var mx = await ConnectAsync(x, M("17000001", 1), M("17000002", 2));
         await using var my = await ConnectAsync(y, M("17000003", 3), M("17000004", 4));
         await UntilAsync(async () => (await c.GetAsync("modems?state=online"))["total"]!.GetValue<int>() == 2, "modemler bağlanmadı");
-        foreach (var i in new[] { x, y }) await c.PutAsync($"modems/{(await ModemAsync(c, i))["id"]}", ModemBody(i, b));
+        await c.PutAsync($"modems/{(await ModemAsync(c, x))["id"]}", ModemBody(x, b));
+        // Binaya artık tek modem bağlanabilir; önceden iki modem bağlanmış binalar okunmayı sürdürür.
+        Assert.Equal("building_has_modem", (await c.FailsAsync(HttpStatusCode.Conflict, "PUT", $"modems/{(await ModemAsync(c, y))["id"]}", ModemBody(y, b)))["code"]!.GetValue<string>());
+        await c.FailsAsync(HttpStatusCode.Conflict, "POST", "modems", ModemBody(NewImei(), b));
+        await Db(db => db.Modems.Where(m => m.Imei == y).ExecuteUpdateAsync(s => s.SetProperty(m => m.BuildingId, b)));
+        // Eski ikinci modem yerinde kalırken düzenlenebilir.
+        await c.PutAsync($"modems/{(await ModemAsync(c, y))["id"]}", new JsonObject { ["imei"] = y, ["buildingId"] = b, ["name"] = "İkinci" });
         var p = await DoneAsync(c, b);
         Assert.Equal((4, 0), (p["done"]!.GetValue<int>(), p["failed"]!.GetValue<int>()));
         mx.Asked.Clear();
@@ -424,6 +430,47 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
         await DoneAsync(c, b);
         Assert.Equal(["17000001", "17000002"], mx.Asked.Order());
         Assert.Equal(["17000003", "17000004"], my.Asked.Order());
+    }
+
+    [Fact]
+    public async Task Yalniz_istenen_tur_veya_secilen_sayaclar_okunur()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var b = await c.IdAsync("buildings", PropertyBodies.Building("Bina", null, 1, 2));
+        var flats = (await c.GetAsync($"buildings/{b}/flats")).AsArray().Select(f => f!["id"]!.GetValue<Guid>()).ToArray();
+        var hot = await c.IdAsync($"flats/{flats[0]}/meters", PropertyBodies.Meter("21000001", "hotWater"));
+        var cold = await c.IdAsync($"flats/{flats[0]}/meters", PropertyBodies.Meter("21000002", "coldWater"));
+        var heat = await c.IdAsync($"flats/{flats[0]}/meters", PropertyBodies.Meter("21000003"));
+        var hot2 = await c.IdAsync($"flats/{flats[1]}/meters", PropertyBodies.Meter("21000004", "hotWater"));
+        await c.PostAsync("modems", ModemBody(NewImei(), b));
+        await c.DeleteAsync($"buildings/{b}/reading");
+        async Task<Guid[]> Open() => await Db(db => db.ReadingJobs.Where(x => x.BuildingId == b && ReadingJob.Open.Contains(x.Status)).OrderBy(x => x.Sort).Select(x => x.MeterId).ToArrayAsync());
+        async Task<Guid[]> Start(object body)
+        {
+            await c.PostAsync($"buildings/{b}/reading", body);
+            var ids = await Open();
+            Assert.Equal(ids.Length, (await c.GetAsync($"buildings/{b}/reading"))["total"]!.GetValue<int>());
+            await c.DeleteAsync($"buildings/{b}/reading");
+            return ids;
+        }
+        Assert.Equal([hot, hot2], await Start(new { type = "hotWater" }));
+        Assert.Equal([cold], await Start(new { type = "coldWater" }));
+        Assert.Equal([heat], await Start(new { type = "calorimeter" }));
+        Assert.Equal([hot2], (await Start(new { meterIds = new[] { heat, hot2 } })).Except([heat]));
+        Assert.Equal(4, (await Start(new { })).Length);
+
+        // Bina okunurken istenen tür öne geçer, aynı sayaç iki kez sıraya girmez, sonra bina okuması sürer.
+        await c.PostAsync($"buildings/{b}/reading", new { meterIds = new[] { heat } });
+        await c.PostAsync($"buildings/{b}/reading", new { type = "hotWater" });
+        Assert.Equal(new[] { hot, hot2, heat }.Order(), (await Open()).Order());
+        await c.PostAsync($"buildings/{b}/reading", new { });
+        Assert.Equal((4, 4), ((await Open()).Length, (await c.GetAsync($"buildings/{b}/reading"))["total"]!.GetValue<int>()));
+        await c.FailsAsync(HttpStatusCode.Conflict, "POST", $"buildings/{b}/reading", new { type = "hotWater" });
+        await c.DeleteAsync($"buildings/{b}/reading");
+        await c.FailsAsync(HttpStatusCode.UnprocessableEntity, "POST", $"buildings/{b}/reading", new { type = "electric" });
+        await c.FailsAsync(HttpStatusCode.UnprocessableEntity, "POST", $"buildings/{b}/reading", new { meterIds = Array.Empty<Guid>() });
+        var (_, foreign) = await BuildingAsync(c, "Diğer", "21000009");
+        await c.FailsAsync(HttpStatusCode.NotFound, "POST", $"buildings/{b}/reading", new { meterIds = new[] { heat, foreign[0] } });
     }
 
     [Fact]

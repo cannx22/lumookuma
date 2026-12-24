@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test'
+import { adminEmail, api, choose, login, menu, overflow, password, shots, watchErrors } from './yardimci'
+
+test('firma hesabını kendi açar, onaylanınca kendi adı ve logosuyla girer', async ({ page, browser, isMobile }, info) => {
+  const errors = watchErrors(page)
+  const tag = `${info.project.name}${Date.now()}`
+  const [name, email] = [`Güneş Enerji ${tag}`, `gunes-${tag}@firma.test`]
+  const shot = (p: typeof page, n: string) => p.screenshot({ path: `${shots}/${info.project.name}-${n}.png`, fullPage: true, animations: 'disabled' })
+
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Hesap oluştur' }).click()
+  await page.getByRole('button', { name: 'Başvuruyu gönder' }).click()
+  await expect(page.getByText('Bu alan zorunludur.').first()).toBeVisible()
+  await expect(page.getByText('İl seçin.')).toBeVisible()
+  await page.getByLabel('Firma adı').fill(name)
+  await choose(page, 'İl', 'İzmir')
+  await choose(page, 'İlçe', 'Bornova')
+  await page.getByLabel('Açık adres').fill('Kazım Dirik Mah. 12')
+  await page.getByLabel('Yetkili ad soyad').fill('Ayşe Güneş')
+  await page.getByLabel('Telefon').fill('0532 111 22 33')
+  await page.getByLabel('E-posta').fill(email)
+  await page.getByLabel('Şifre', { exact: true }).fill(password)
+  await shot(page, '50-hesap-olustur')
+  expect(await overflow(page)).toBeLessThanOrEqual(0)
+  await page.getByRole('button', { name: 'Başvuruyu gönder' }).click()
+  await expect(page.getByRole('heading', { name: 'Başvurunuz alındı' })).toBeVisible()
+  await login(page, email, password)
+  await expect(page.getByText(/henüz onaylanmadı/)).toBeVisible()
+
+  const admin = await (await browser.newContext({ ...info.project.use })).newPage()
+  const adminErrors = watchErrors(admin)
+  await login(admin, adminEmail, password)
+  await admin.getByRole('link', { name: /hesap onayı bekliyor/ }).click()
+  await expect(admin.getByText(email)).toBeVisible()
+  await shot(admin, '51-onay-bekleyen')
+  expect(await overflow(admin)).toBeLessThanOrEqual(0)
+  await admin.getByRole('button', { name: `${name} başvurusunu onayla` }).click()
+  await expect(admin.getByText(`${name} onaylandı, artık giriş yapabilir.`)).toBeVisible()
+  await admin.getByRole('searchbox').fill(tag)
+  await expect(admin.getByRole('button', { name: /hesabına geç$/ })).toHaveCount(1)
+  await expect(admin.getByText('Bornova, İzmir', { exact: true }).filter({ visible: true })).toBeVisible()
+  await shot(admin, '52-bayiler')
+  expect(await overflow(admin)).toBeLessThanOrEqual(0)
+
+  // Kendi şifresiyle girer; menüde ürünün değil firmanın adı ve logosu vardır.
+  await login(page, email, password)
+  await expect(page.getByRole('heading', { name: 'Merhaba, Ayşe Güneş' })).toBeVisible()
+  await expect(page).toHaveTitle(name)
+  await expect(page.getByText('Lumo Okuma')).toHaveCount(0)
+  const logo = await page.getByRole('heading', { level: 1 }).screenshot()
+  await menu(page, 'Bayi bilgileri', isMobile)
+  await page.getByLabel('Logo dosyası').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo })
+  await expect(page.getByText('Logo yüklendi.')).toBeVisible()
+  if (isMobile) await page.getByRole('button', { name: 'Menü' }).click()
+  await expect(page.locator('[data-slot=sidebar] img').first()).toHaveJSProperty('complete', true)
+  expect(await page.locator('[data-slot=sidebar] img').first().evaluate((x: HTMLImageElement) => x.naturalWidth)).toBeGreaterThan(0)
+  await page.screenshot({ path: `${shots}/${info.project.name}-53-logo.png`, animations: 'disabled' })
+
+  // Bayinin olayı yöneticide bayi adıyla görünür.
+  await api(page, 'POST', 'buildings', { name: 'Ihlamur Apartmanı', cityId: 35, lowerCalorificValue: 8250, waterTemperature: 50, invoiceDay: 1 })
+  await menu(admin, 'Olay kayıtları', isMobile)
+  await admin.getByRole('tab', { name: 'Kullanıcı işlemleri' }).click()
+  await choose(admin, 'Bayi', name)
+  await expect(admin.getByText('Ihlamur Apartmanı').filter({ visible: true })).toHaveCount(1)
+  await shot(admin, '54-yonetici-kayitlar')
+  expect(await overflow(admin)).toBeLessThanOrEqual(0)
+  expect([...errors, ...adminErrors]).toEqual([])
+})

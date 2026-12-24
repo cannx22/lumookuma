@@ -25,8 +25,8 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
     public async Task<(string Token, bool Persistent, DateTime ExpiresAt)> LoginAsync(string? mail, string? password, bool remember, string? userAgent, CancellationToken ct)
     {
         var address = (mail ?? "").Trim().ToLowerInvariant();
-        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().Include(x => x.Reseller)
-            .FirstOrDefaultAsync(x => x.Email == address && x.DeletedAt == null, ct);
+        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Email == address && x.DeletedAt == null, ct);
+        var reseller = await ResellerAsync(user?.ResellerId, ct);
         var valid = Passwords.Verify(password ?? "", user?.PasswordHash);
         var now = Now;
         var locked = user?.LockedUntil > now;
@@ -40,7 +40,9 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
 
         if (user is null || !valid || locked)
             throw new AppException(401, "invalid_login", "E-posta veya şifre hatalı. Art arda 5 hatalı denemede hesap 15 dakika kilitlenir.");
-        if (!CanSignIn(user))
+        if (user.IsActive && reseller is { Approved: false })
+            throw new AppException(403, "pending_approval", "Başvurunuz alındı, henüz onaylanmadı. Onaylandığında bu e-posta ve şifreyle giriş yapabilirsiniz.");
+        if (!CanSignIn(user, reseller))
             throw new AppException(403, "account_disabled", "Hesabınız kullanıma kapalı. Lütfen yöneticinizle görüşün.");
 
         await db.Users.IgnoreQueryFilters().Where(x => x.Id == user.Id).ExecuteUpdateAsync(s => s
@@ -66,9 +68,10 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
         var now = Now;
         var s = await db.Sessions.IgnoreQueryFilters().AsNoTracking()
             .Include(x => x.User).ThenInclude(x => x.Role).ThenInclude(x => x.Permissions)
-            .Include(x => x.User).ThenInclude(x => x.Reseller)
             .FirstOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > now, ct);
-        if (s is null || s.User.DeletedAt is not null || !CanSignIn(s.User)) return false;
+        if (s is null || s.User.DeletedAt is not null) return false;
+        var own = await ResellerAsync(s.User.ResellerId, ct);
+        if (!CanSignIn(s.User, own)) return false;
 
         var user = s.User;
         var granted = user.Role.Permissions.Select(x => x.Permission).ToHashSet();
@@ -76,23 +79,23 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
         {
             var allowed = user.Role.IsSystem ? Permissions.ForReseller : granted.Where(Permissions.ForReseller.Contains).ToHashSet();
             scope.UseReseller(user.ResellerId!.Value, user.Id);
-            current.Set(s, allowed, user.Role.IsSystem, user.ResellerId, user.Reseller!.Name, acting: false, canSwitch: false);
+            current.Set(s, allowed, user.Role.IsSystem, own, acting: false, canSwitch: false);
         }
         else
         {
             var allowed = user.Role.IsSystem ? Permissions.ForAdmin : granted.Where(Permissions.ForAdmin.Contains).ToHashSet();
             var acting = s.ActingResellerId is { } rid && allowed.Contains(Permissions.ResellersSwitch)
-                ? await db.Resellers.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == rid && x.DeletedAt == null).Select(x => new { x.Id, x.Name }).FirstOrDefaultAsync(ct)
+                ? await ResellerAsync(rid, ct)
                 : null;
             if (acting is not null)
             {
                 scope.UseReseller(acting.Id, user.Id);
-                current.Set(s, Permissions.ForReseller, true, acting.Id, acting.Name, acting: true, canSwitch: true);
+                current.Set(s, Permissions.ForReseller, true, acting, acting: true, canSwitch: true);
             }
             else
             {
                 scope.UseAll(user.Id);
-                current.Set(s, allowed, user.Role.IsSystem, null, null, acting: false, canSwitch: allowed.Contains(Permissions.ResellersSwitch));
+                current.Set(s, allowed, user.Role.IsSystem, null, acting: false, canSwitch: allowed.Contains(Permissions.ResellersSwitch));
             }
         }
 
@@ -102,10 +105,14 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
         return true;
     }
 
-    private static bool CanSignIn(User u) => u.IsActive && u.Kind switch
+    /// <summary>Her istekte okunur; bu yüzden logonun kendisi değil yalnızca tarihi alınır.</summary>
+    private Task<ResellerIdentity?> ResellerAsync(Guid? id, CancellationToken ct) => id is null ? Task.FromResult<ResellerIdentity?>(null)
+        : db.Resellers.IgnoreQueryFilters().Where(x => x.Id == id && x.DeletedAt == null).Select(x => new ResellerIdentity(x.Id, x.Name, x.IsActive, x.ApprovedAt != null, x.LogoUpdatedAt)).FirstOrDefaultAsync(ct);
+
+    private static bool CanSignIn(User u, ResellerIdentity? r) => u.IsActive && u.Kind switch
     {
         UserKind.Admin => u.ResellerId is null,
-        UserKind.Reseller => u.Reseller is { DeletedAt: null, IsActive: true },
+        UserKind.Reseller => r is { IsActive: true, Approved: true },
         _ => false
     };
 
@@ -139,9 +146,8 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
     public async Task ForgotPasswordAsync(string? mail, CancellationToken ct)
     {
         var address = (mail ?? "").Trim().ToLowerInvariant();
-        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().Include(x => x.Reseller)
-            .FirstOrDefaultAsync(x => x.Email == address && x.DeletedAt == null, ct);
-        if (user is null || !CanSignIn(user) || !email.IsConfigured) return;
+        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Email == address && x.DeletedAt == null, ct);
+        if (user is null || !email.IsConfigured || !CanSignIn(user, await ResellerAsync(user.ResellerId, ct))) return;
         var recent = Now.AddMinutes(-2);
         if (await db.PasswordResetTokens.AnyAsync(x => x.UserId == user.Id && x.CreatedAt > recent, ct)) return;
 
@@ -164,6 +170,21 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
         var link = NewPasswordLink(user.Id, TimeSpan.FromDays(3));
         email.Enqueue(new(user.Email, "Hesabınız oluşturuldu",
             $"Merhaba {user.FullName},\n\nHesabınız oluşturuldu. Şifrenizi belirlemek için bağlantı (3 gün geçerlidir):\n{link}\n\nGiriş adresi: {settings.PublicUrl}"));
+    }
+
+    internal void SendApproved(Reseller r)
+    {
+        if (email.IsConfigured)
+            email.Enqueue(new(r.ContactEmail, "Hesabınız onaylandı", $"Merhaba {r.ContactName},\n\n{r.Name} hesabı onaylandı. Kayıt olurken belirlediğiniz şifreyle giriş yapabilirsiniz:\n{settings.PublicUrl}"));
+    }
+
+    /// <summary>Bayi açabilen yöneticilere yeni başvuruyu bildirir.</summary>
+    internal async Task NotifyAdminsAsync(Reseller r, CancellationToken ct)
+    {
+        if (!email.IsConfigured) return;
+        var admins = await db.Users.Where(x => x.Kind == UserKind.Admin && x.IsActive && (x.Role.IsSystem || x.Role.Permissions.Any(p => p.Permission == Permissions.ResellersCreate))).Select(x => x.Email).ToListAsync(ct);
+        foreach (var to in admins)
+            email.Enqueue(new(to, "Yeni bayi başvurusu", $"{r.Name} hesap açmak istiyor.\nYetkili: {r.ContactName}, {r.ContactPhone}\n\nOnaylamak için: {settings.PublicUrl.TrimEnd('/')}/bayiler"));
     }
 
     public async Task ResetPasswordAsync(string? token, string? newPassword, CancellationToken ct)
@@ -192,13 +213,13 @@ public sealed class AuthService(AppDb db, AccessScope scope, CurrentUser current
     public async Task<IReadOnlyList<SwitchTarget>> SwitchTargetsAsync(CancellationToken ct)
     {
         RequireSwitch();
-        return await db.Resellers.OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new SwitchTarget(x.Id, x.Name, x.CityId, x.IsActive)).ToListAsync(ct);
+        return await db.Resellers.Where(x => x.ApprovedAt != null).OrderBy(x => x.Name).ThenBy(x => x.Id).Select(x => new SwitchTarget(x.Id, x.Name, x.CityId, x.IsActive)).ToListAsync(ct);
     }
 
     public async Task SwitchResellerAsync(Guid resellerId, CancellationToken ct)
     {
         RequireSwitch();
-        var name = await db.Resellers.Where(x => x.Id == resellerId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("Bayi");
+        var name = await db.Resellers.Where(x => x.Id == resellerId && x.ApprovedAt != null).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("Bayi");
         db.Audit("reseller.switch", resellerId, name, resellerId);
         await db.SaveChangesAsync(ct);
         await db.Sessions.Where(x => x.Id == current.SessionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ActingResellerId, resellerId), ct);

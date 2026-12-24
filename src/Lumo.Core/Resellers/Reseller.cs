@@ -14,6 +14,8 @@ public class Reseller : Entity, ISoftDelete, ISearchable
     public Guid? ParentId { get; set; }
     public Reseller? Parent { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Firma hesabı kendisi açtıysa yönetici onaylayana kadar boştur ve kimse giriş yapamaz.</summary>
+    public DateTime? ApprovedAt { get; set; }
     public int CityId { get; set; }
     public int? DistrictId { get; set; }
     public required string Address { get; set; }
@@ -27,6 +29,7 @@ public class Reseller : Entity, ISoftDelete, ISearchable
     public ResellerPackage Package { get; set; } = new();
     public byte[]? Logo { get; set; }
     public string? LogoContentType { get; set; }
+    public DateTime? LogoUpdatedAt { get; set; }
     public DateTime? DeletedAt { get; set; }
     public string SearchText { get; set; } = "";
     public IEnumerable<string?> SearchParts() => [Name, ContactName, ContactEmail, ContactPhone, Locations.Turkiye.Find(CityId)?.Name];

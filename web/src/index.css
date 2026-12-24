@@ -127,3 +127,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .roll { animation: roll 2.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
 }
+
+/* Edge kendi göz simgesini ekler; şifre alanında bizimki zaten var. */
+input::-ms-reveal { display: none; }

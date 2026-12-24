@@ -151,21 +151,28 @@ public static class InvoicePdf
     public static byte[] Thermal(IReadOnlyList<TermDto> terms, Issuer issuer)
     {
         var d = New("Fişler");
+        using var logo = Load(issuer.Logo);
         foreach (var t in terms)
             foreach (var i in t.Invoices)
             {
                 // Önce ölçülür, sonra tam boyunda çizilir.
                 double height;
-                using (var probe = new PdfDocument()) height = Receipt(probe, t, i, issuer, 14000);
-                Receipt(d, t, i, issuer, height + 6 * Mm);
+                using (var probe = new PdfDocument()) height = Receipt(probe, t, i, issuer, logo, 14000);
+                Receipt(d, t, i, issuer, logo, height + 6 * Mm);
             }
         return Save(d);
     }
 
-    private static double Receipt(PdfDocument d, TermDto t, InvoiceDto i, Issuer issuer, double height)
+    private static double Receipt(PdfDocument d, TermDto t, InvoiceDto i, Issuer issuer, XImage? logo, double height)
     {
         var f = new Flow(d, 80 * Mm, height, 4 * Mm);
         Col[] two = [new(2), new(1.2, Align.Right)];
+        if (logo is not null)
+        {
+            var width = Math.Min(110, 40.0 * logo.PointWidth / logo.PointHeight);
+            f.Image(logo, f.Left + (f.Inner - width) / 2, f.Y, 110, 40);
+            f.Space(44);
+        }
         f.Paragraph(issuer.Name, 10, true, align: Align.Center);
         f.Paragraph("Isınma ve su gideri paylaşım bildirimi", 8, align: Align.Center);
         f.Paragraph(t.Name, 8, align: Align.Center);
@@ -211,14 +218,20 @@ public static class InvoicePdf
     public static byte[] List(IReadOnlyList<TermDto> terms, Issuer issuer)
     {
         var d = New("Tüketim listesi");
+        using var logo = Load(issuer.Logo);
         foreach (var t in terms)
         {
             var table = TermTable.Of(t, true);
             var cols = table.Columns.Select(c => new Col(c.Width, c.IsText ? Align.Left : Align.Right)).ToList();
             var f = new Flow(d, 297 * Mm, 210 * Mm, 9 * Mm);
             f.OnNewPage = Head;
+            // Bayinin logosu ve adı sağ üstte; başlık satırlarının yanında durur.
+            var (top, side) = (f.Y, f.Inner * 0.3);
+            var logoWidth = logo is null ? 0 : Math.Min(90, 26.0 * logo.PointWidth / logo.PointHeight);
+            if (logo is not null) f.Image(logo, f.Left + f.Inner - logoWidth, top, 90, 26);
+            f.Text(issuer.Name, f.Left + f.Inner - side, top + 4, side - (logo is null ? 0 : logoWidth + 6), 9.5, true, align: Align.Right);
             f.Paragraph($"{BuildingName(t)} tüketim ve gider listesi", 13, true);
-            f.Paragraph($"{t.Name}, {TermName(t.Type).ToLower(Tr.Culture)}, {Tr.Date(t.StartsAt)} - {Tr.Date(t.EndsAt)}. Son ödeme {Tr.Date(t.DueDate)}. {issuer.Name}", 8, color: Flow.Soft);
+            f.Paragraph($"{t.Name}, {TermName(t.Type).ToLower(Tr.Culture)}, {Tr.Date(t.StartsAt)} - {Tr.Date(t.EndsAt)}. Son ödeme {Tr.Date(t.DueDate)}", 8, color: Flow.Soft);
             f.Space(6);
             Head();
             foreach (var row in table.Rows) f.Row(cols, row.Select(TermTable.Text).ToList(), 7);

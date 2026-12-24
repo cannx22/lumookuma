@@ -1,3 +1,4 @@
+using Lumo.Billing;
 using Lumo.Core.Common;
 using Lumo.Core.Data;
 using Lumo.Core.Identity;
@@ -6,11 +7,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Lumo.Core.Metering;
 
 public enum ModemState { Waiting, Online, Offline }
-public sealed record ModemDto(Guid Id, string Imei, string? Name, ModemState State, Guid? BuildingId, string? BuildingName, string? SiteName, string? ResellerName, DateTime? ActivatedAt, DateTime? LastDataAt,
+public sealed record ModemDto(Guid Id, string Imei, string? Name, ModemState State, Guid? BuildingId, string? BuildingName, string? SiteName, int MeterCount, string? ResellerName, DateTime? ActivatedAt, DateTime? LastDataAt,
     DateTime? ConnectedAt, string? Version, bool ReportsFault, DateTime CreatedAt);
 public sealed record SaveModem(string? Imei, string? Name, Guid? BuildingId);
 public sealed record UnknownModemDto(string Imei, string? Address, DateTime FirstSeenAt, DateTime LastSeenAt, int Count);
-public sealed record StartReading(Guid? MeterId);
+public sealed record ModemSummary(int Total, int Online, int Offline, int Waiting);
+/// <summary>Hiçbiri dolu değilse binanın tamamı okunur. Tür ve seçili sayaçlar birlikte verilirse ikisine de uyanlar okunur.</summary>
+public sealed record StartReading(Guid? MeterId, MeterType? Type, List<Guid>? MeterIds);
 
 public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue queue, TimeProvider clock)
 {
@@ -29,11 +32,18 @@ public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue que
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip(q.Skip).Take(q.Take).Select(x => new
         {
-            x.Id, x.Imei, x.Name, x.HeartbeatAt, x.BuildingId, Building = x.Building!.Name, Site = x.Building.Site!.Name, x.ActivatedAt, x.LastDataAt, x.ConnectedAt, x.Version, x.ReportsFault, x.CreatedAt,
+            x.Id, x.Imei, x.Name, x.HeartbeatAt, x.BuildingId, Building = x.Building!.Name, Site = x.Building.Site!.Name, Meters = db.Meters.Count(m => m.BuildingId == x.BuildingId && m.Method == ReadingMethod.Modem), x.ActivatedAt, x.LastDataAt, x.ConnectedAt, x.Version, x.ReportsFault, x.CreatedAt,
             Reseller = current.ResellerId == null ? db.Resellers.Where(r => r.Id == x.ResellerId).Select(r => r.Name).FirstOrDefault() : null
         }).ToListAsync(ct);
-        return new(rows.Select(x => new ModemDto(x.Id, x.Imei, x.Name, x.HeartbeatAt > since ? ModemState.Online : x.ActivatedAt is null ? ModemState.Waiting : ModemState.Offline, x.BuildingId, x.Building, x.Site,
+        return new(rows.Select(x => new ModemDto(x.Id, x.Imei, x.Name, x.HeartbeatAt > since ? ModemState.Online : x.ActivatedAt is null ? ModemState.Waiting : ModemState.Offline, x.BuildingId, x.Building, x.Site, x.Meters,
             x.Reseller, x.ActivatedAt, x.LastDataAt, x.ConnectedAt, x.Version, x.ReportsFault, x.CreatedAt)).ToList(), total);
+    }
+
+    public async Task<ModemSummary> SummaryAsync(CancellationToken ct)
+    {
+        var since = clock.GetUtcNow().UtcDateTime - Modem.OnlineFor;
+        var x = await db.Modems.GroupBy(_ => 1).Select(g => new { All = g.Count(), Online = g.Count(m => m.HeartbeatAt > since), Waiting = g.Count(m => m.ActivatedAt == null) }).FirstOrDefaultAsync(ct);
+        return x is null ? new(0, 0, 0, 0) : new(x.All, x.Online, x.All - x.Online - x.Waiting, x.Waiting);
     }
 
     public async Task<Guid> CreateAsync(SaveModem input, CancellationToken ct)
@@ -51,6 +61,8 @@ public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue que
 
     public async Task UpdateAsync(Guid id, SaveModem input, CancellationToken ct)
     {
+        // Bütün bayileri gören yönetici modemi yanlışlıkla başka bayinin binasına bağlayamasın.
+        current.RequireReseller();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var m = await FindAsync(id, ct);
         var (oldImei, oldBuilding) = (m.Imei, m.BuildingId);
@@ -76,7 +88,7 @@ public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue que
         var m = await FindAsync(id, ct);
         await queue.ReleaseModemAsync(m, ct);
         (m.BuildingId, m.ConnectionId, m.HeartbeatAt, m.DeletedAt) = (null, null, null, clock.GetUtcNow().UtcDateTime);
-        db.Audit("modem.delete", id, m.Imei);
+        db.Audit("modem.delete", id, m.Imei, m.ResellerId);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -84,16 +96,19 @@ public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue que
     public async Task<IReadOnlyList<UnknownModemDto>> UnknownAsync(CancellationToken ct) =>
         await db.UnknownModems.OrderByDescending(x => x.LastSeenAt).Take(200).Select(x => new UnknownModemDto(x.Imei, x.Address, x.FirstSeenAt, x.LastSeenAt, x.Count)).ToListAsync(ct);
 
-    public async Task<ReadingProgress?> StartBuildingAsync(Guid buildingId, Guid? meterId, CancellationToken ct)
+    public async Task<ReadingProgress?> StartBuildingAsync(Guid buildingId, StartReading input, CancellationToken ct)
     {
+        var ids = (input.MeterId is { } single ? [single] : input.MeterIds)?.Distinct().ToList();
+        if (ids is { Count: 0 or > 5000 }) throw AppException.Rule("nothing_to_read", "Okunacak sayaçları seçin.");
+        var only = ids is null && input.Type is null ? null : new MeterSelection(input.Type, ids);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (!await db.Buildings.AnyAsync(x => x.Id == buildingId, ct)) throw AppException.NotFound("Bina");
-        if (meterId is { } m && !await db.Meters.AnyAsync(x => x.Id == m && x.BuildingId == buildingId, ct)) throw AppException.NotFound("Sayaç");
+        if (ids is not null && await db.Meters.CountAsync(x => ids.Contains(x.Id) && x.BuildingId == buildingId, ct) != ids.Count) throw AppException.NotFound("Sayaç");
         if (!await db.Modems.AnyAsync(x => x.BuildingId == buildingId, ct)) throw AppException.Rule("no_modem", "Bu binaya bağlı modem yok. Önce bir modem ekleyin.");
-        if (await queue.StartAsync(buildingId, meterId is null ? BatchReason.Manual : BatchReason.SingleMeter, meterId, ct) is null)
-            throw await db.Meters.AnyAsync(x => x.BuildingId == buildingId && x.Method == ReadingMethod.Modem && (meterId == null || x.Id == meterId), ct)
-                ? AppException.Conflict("already_reading", meterId is null ? "Bu binada okuma zaten sürüyor." : "Bu sayaç zaten okuma sırasında.")
-                : AppException.Rule("nothing_to_read", "Modemle okunan sayaç yok.");
+        if (await queue.StartAsync(buildingId, ids?.Count == 1 ? BatchReason.SingleMeter : BatchReason.Manual, only, ct) is null)
+            throw await queue.Readable(buildingId, only).AnyAsync(ct)
+                ? AppException.Conflict("already_reading", ids?.Count == 1 ? "Bu sayaç zaten okuma sırasında." : only is null ? "Bu binada okuma zaten sürüyor." : "Seçilen sayaçlar zaten okuma sırasında.")
+                : AppException.Rule("nothing_to_read", only is null ? "Modemle okunan sayaç yok." : "Seçtiklerinizin içinde modemle okunan sayaç yok.");
         await tx.CommitAsync(ct);
         return await queue.ProgressAsync(buildingId, ct);
     }
@@ -134,6 +149,13 @@ public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue que
         m.Name = v.Optional("name", input.Name, 100);
         v.ThrowIfInvalid();
         if (input.BuildingId is { } b && !await db.Buildings.AnyAsync(x => x.Id == b, ct)) throw AppException.NotFound("Bina");
+        if (input.BuildingId is { } target && target != m.BuildingId)
+        {
+            // Bir binanın tek modemi olur. Bina satırı kilitlenir: aynı anda iki modem bağlanamaz.
+            await db.Database.ExecuteSqlAsync($"select 1 from buildings where id = {target} for update", ct);
+            if (await db.Modems.Where(x => x.BuildingId == target && x.Id != m.Id).Select(x => x.Imei).FirstOrDefaultAsync(ct) is { } other)
+                throw AppException.Conflict("building_has_modem", $"Bu binada zaten bir modem var ({other}). Önce onu binadan ayırın.");
+        }
         m.BuildingId = input.BuildingId;
     }
 }

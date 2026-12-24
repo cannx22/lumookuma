@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { MeterType } from '@/lib/api'
-import { copyText, formatNumber } from '@/lib/hooks'
+import { copyText, formatNumber, formatRate } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 import { SubmitButton } from './form'
 
@@ -78,6 +78,16 @@ export const Fact = ({ label, big, children }: { label: string; big?: boolean; c
   <div className="bg-card px-4 py-3.5 sm:px-5"><dt className="text-sm text-muted-foreground">{label}</dt><dd className={`mt-0.5 tabular-nums ${big ? 'text-xl font-semibold tracking-tight sm:text-2xl' : ''}`}>{children}</dd></div>
 )
 
+export function ReadRate({ read, total }: { read: number; total: number }) {
+  if (total === 0) return <span className="text-muted-foreground">Sayaç yok</span>
+  return (
+    <span className="grid w-24 gap-1 max-md:ml-auto">
+      <span className="flex items-baseline justify-between gap-2 tabular-nums"><span className="font-medium">{formatRate(read, total)}</span><span className="text-xs text-muted-foreground">{read} / {total}</span></span>
+      <Meterbar label="Okunma oranı" value={read} max={total} />
+    </span>
+  )
+}
+
 export type Column<T> = { header: string; cell: (row: T) => ReactNode; className?: string; numeric?: boolean }
 
 /** Yükleniyor, hata ve boş durumlarının tek görünümü. */
@@ -111,11 +121,13 @@ export function Pager({ total, page, pageSize = 25, onPage }: { total?: number; 
 }
 
 /** Masaüstünde tablo, telefonda kart. İlk sütun kartın başlığıdır. */
-export function DataList<T extends { id: string }>({ rows, columns, compact, actions, error, empty, total, page, pageSize = 25, onPage }: {
+export function DataList<T extends { id: string }>({ rows, columns, compact, dense, actions, error, empty, total, page, pageSize = 25, onPage }: {
   rows: T[] | undefined
   columns: Column<T>[]
   /** Telefonda alan alan liste yerine bu kısa özet gösterilir. */
   compact?: (row: T) => ReactNode
+  /** Çok sütunlu tabloda hücre boşlukları daralır. */
+  dense?: boolean
   actions?: (row: T) => ReactNode
   error?: Error | null
   empty: ReactNode
@@ -126,20 +138,21 @@ export function DataList<T extends { id: string }>({ rows, columns, compact, act
 }) {
   if (error || !rows || rows.length === 0) return <States error={error} loading={!rows} empty={empty}>{null}</States>
   const [first, ...rest] = columns
+  const pad = dense ? 'px-3' : 'px-4'
   return (
     <div className="grid gap-3">
       <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/70 hover:bg-muted/70">
-              {columns.map((c) => <TableHead key={c.header} className={`px-4 ${c.numeric ? 'text-right' : ''}`}>{c.header}</TableHead>)}
+              {columns.map((c) => <TableHead key={c.header} className={`${pad} ${c.numeric ? 'text-right' : ''}`}>{c.header}</TableHead>)}
               {actions && <TableHead><span className="sr-only">İşlemler</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.id}>
-                {columns.map((c) => <TableCell key={c.header} className={`px-4 py-3 ${c.numeric ? 'text-right tabular-nums' : ''} ${c.className ?? ''}`}>{c.cell(r)}</TableCell>)}
+                {columns.map((c) => <TableCell key={c.header} className={`${pad} py-3 ${c.numeric ? 'text-right tabular-nums' : ''} ${c.className ?? ''}`}>{c.cell(r)}</TableCell>)}
                 {actions && <TableCell className="w-0 pr-3 text-right">{actions(r)}</TableCell>}
               </TableRow>
             ))}
@@ -150,7 +163,7 @@ export function DataList<T extends { id: string }>({ rows, columns, compact, act
         {rows.map((r) => (
           <li key={r.id} className="rounded-xl border bg-card p-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">{first.cell(r)}</div>
+              <div className="min-w-0 wrap-anywhere">{first.cell(r)}</div>
               {actions?.(r)}
             </div>
             {compact ? <div className="mt-1.5 text-sm">{compact(r)}</div> : <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

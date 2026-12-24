@@ -21,8 +21,7 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
   for (const [i, number] of ['21000001', '21000002', '21000003'].entries()) await api(page, 'POST', `flats/${flats[i].id}/meters`, { number, type: 'calorimeter', method: 'modem' })
 
   const imei = makeImei()
-  await page.goto(`/binalar/${a}?sekme=modemler`)
-  await expect(page.getByText(/Bu binada modem yok/)).toBeVisible()
+  await page.goto(`/binalar/${a}`)
   await page.getByRole('button', { name: 'Modem seç' }).click()
   await page.getByLabel('IMEI').fill('123456789012345')
   await page.getByRole('button', { name: 'Binaya bağla' }).click()
@@ -50,8 +49,9 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
   // Üçüncü sayaç yanıt vermez.
   const modem = spawn('dotnet', [process.env.SIMULATOR!, '127.0.0.1', process.env.MODEM_PORT!, imei, '21000001:kalorimetre:1520.5', '21000002:kalorimetre:88'], { stdio: 'ignore' })
   try {
-    await expect(page.getByText('Çevrimiçi').filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
-    await page.getByRole('tab', { name: 'Daireler' }).click()
+    await expect(page.getByText('Aktif', { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
+    // Binanın tek modemi olur: modem varken ekleme düğmesi görünmez.
+    await expect(page.getByRole('button', { name: 'Modem seç' })).toHaveCount(0)
     await expect(page.getByRole('listitem', { name: 'Daire 1' }).getByText('1.520,5').first()).toBeVisible({ timeout: 20_000 })
     await shot('21-okunuyor')
     await expect(page.getByText('Son okuma: 2 / 3 sayaç okundu')).toBeVisible({ timeout: 40_000 })
@@ -60,6 +60,23 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
     await page.getByRole('button', { name: '21000001 sayacı için işlemler' }).click()
     await page.getByRole('menuitem', { name: 'Şimdi oku' }).click()
     await expect(page.getByText('Son okuma: 1 / 1 sayaç okundu')).toBeVisible({ timeout: 20_000 })
+
+    // Yalnız seçilen sayaçlar okunur; binada olmayan tür kapalıdır.
+    await page.getByRole('checkbox', { name: '21000001 sayacını seç' }).click()
+    await page.getByRole('checkbox', { name: '21000002 sayacını seç' }).click()
+    await expect(page.getByText('2 sayaç seçildi')).toBeVisible()
+    await shot('22b-secili')
+    await page.getByRole('button', { name: 'Sayaçları oku' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Yalnız sıcak su' })).toBeDisabled()
+    await expect(page.getByRole('menuitem', { name: 'Yalnız kalorimetreler' })).toBeEnabled()
+    await page.screenshot({ path: `${shots}/${info.project.name}-22c-oku-menusu.png`, animations: 'disabled' })
+    await page.getByRole('menuitem', { name: 'Seçilenler' }).click()
+    await expect(page.getByText('Son okuma: 2 / 2 sayaç okundu')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('sayaç seçildi')).toHaveCount(0)
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    await menu(page, 'Binalar', isMobile)
+    await expect(page.getByText(imei).filter({ visible: true })).toBeVisible()
+    await shot('22d-binalar')
 
     // Taşıma
     await menu(page, 'Modemler', isMobile)
@@ -70,20 +87,28 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
     await shot('23-modem-tasi')
     await page.getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('link', { name: 'Gül Apartmanı' }).filter({ visible: true })).toBeVisible()
-    await expect(page.getByText('Çevrimiçi').filter({ visible: true })).toBeVisible()
+    await expect(page.getByText('Aktif', { exact: true }).filter({ visible: true })).toBeVisible()
     await shot('24-modemler')
     expect(await overflow(page)).toBeLessThanOrEqual(0)
 
-    // Silinen modem kayıtsız sayılır, yönetici görür.
-    await page.getByRole('button', { name: `${imei} için işlemler` }).filter({ visible: true }).click()
-    await page.getByRole('menuitem', { name: 'Sil' }).click()
-    await page.getByRole('button', { name: 'Modemi sil' }).click()
-    await expect(page.getByText(/Henüz modem yok/)).toBeVisible()
+    // Yönetici bütün modemleri görür ve silebilir; silinen modem kayıtsız sayılır.
     const ctx = await browser.newContext({ ...info.project.use })
     const admin = await ctx.newPage()
     await login(admin, adminEmail, password)
     await menu(admin, 'Modemler', isMobile)
+    await admin.getByRole('searchbox').fill(imei)
+    await expect(admin.getByText('Toplam modem')).toBeVisible()
+    await expect(admin.getByRole('button', { name: `${imei} için işlemler` })).toHaveCount(1)
+    await admin.screenshot({ path: `${shots}/${info.project.name}-25a-yonetici-modemler.png`, fullPage: true, animations: 'disabled' })
+    expect(await overflow(admin)).toBeLessThanOrEqual(0)
+    await admin.getByRole('button', { name: `${imei} için işlemler` }).click()
+    await expect(admin.getByRole('menuitem', { name: 'Düzenle veya taşı' })).toHaveCount(0)
+    await admin.getByRole('menuitem', { name: 'Sil' }).click()
+    await admin.getByRole('button', { name: 'Modemi sil' }).click()
+    await expect(admin.getByText('Aramanıza uyan modem yok.')).toBeVisible()
     await expect(admin.getByText(imei).filter({ visible: true })).toBeVisible({ timeout: 30_000 })
+    await page.reload()
+    await expect(page.getByText(/Henüz modem yok/)).toBeVisible()
     await admin.screenshot({ path: `${shots}/${info.project.name}-25-kayitsiz.png`, fullPage: true, animations: 'disabled' })
   } finally {
     modem.kill()

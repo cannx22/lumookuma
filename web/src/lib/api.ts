@@ -43,6 +43,8 @@ export type Me = {
   mustChangePassword: boolean
   resellerId: string | null
   resellerName: string | null
+  /** Boşsa logo yok; logo değişince değişir. */
+  logoVersion: string | null
   isActing: boolean
   canSwitch: boolean
   permissions: string[]
@@ -71,11 +73,15 @@ export type ResellerListItem = {
   type: ResellerType
   isActive: boolean
   cityId: number
+  districtId: number | null
+  address: string
   contactName: string
   contactEmail: string
   contactPhone: string
-  userCount: number
-  hasLogo: boolean
+  buildings: number
+  flats: number
+  meters: number
+  modems: number
   createdAt: string
 }
 export type SwitchTarget = { id: string; name: string; cityId: number; isActive: boolean }
@@ -115,8 +121,9 @@ export type Package = {
   readOnlyFrom: string | null
 }
 
-export type Block = { id: string; name: string; flatCount: number; meterCount: number; problemCount: number; modemCount: number; modemsOnline: number }
-export type Property = Block & { isSite: boolean; cityId: number; districtId: number | null; blocks: Block[] }
+type Counts = { id: string; name: string; cityId: number; districtId: number | null; flatCount: number; meterCount: number; readCount: number; problemCount: number; modemCount: number; modemsOnline: number }
+export type Block = Counts & { invoiceDay: number; readingEveryDays: number | null; modemImei: string | null; modemWaiting: boolean }
+export type Property = Counts & { isSite: boolean; building: Block | null; blocks: Block[] }
 export type Site = { id: string; name: string; cityId: number; districtId: number | null; address: string | null; blocks: Block[] }
 export type Building = {
   id: string
@@ -148,12 +155,14 @@ export type Modem = {
   buildingId: string | null
   buildingName: string | null
   siteName: string | null
+  meterCount: number
   resellerName: string | null
   lastDataAt: string | null
   connectedAt: string | null
   version: string | null
   reportsFault: boolean
 }
+export type ModemSummary = { total: number; online: number; offline: number; waiting: number }
 export type UnknownModem = { imei: string; address: string | null; firstSeenAt: string; lastSeenAt: string; count: number }
 export type ReadingProgress = { batchId: string; startedAt: string; total: number; done: number; failed: number; cancelled: number; open: number; currentMeter: string | null; modemOnline: boolean }
 
@@ -310,13 +319,17 @@ export async function download(path: string, body?: unknown) {
   }
   const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') ?? '')?.[1]
   const url = URL.createObjectURL(await res.blob())
-  const a = Object.assign(document.createElement('a'), { href: url, download: name ? decodeURIComponent(name) : 'lumo-okuma' })
+  const a = Object.assign(document.createElement('a'), { href: url, download: name ? decodeURIComponent(name) : 'belge' })
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export type Dashboard = {
+export type Totals = {
+  sites: number
+  buildings: number
+  flats: number
   meters: number
+  metersRead: number
   defective: number
   warnings: number
   unread: number
@@ -324,13 +337,17 @@ export type Dashboard = {
   modemsOnline: number
   modemsWaiting: number
   readingsLastDay: number
+}
+export type Overview = { resellers: number; pendingResellers: number; totals: Totals }
+export type Dashboard = {
+  totals: Totals
   active: { buildingId: string; buildingName: string; siteName: string | null; total: number; done: number; failed: number; currentMeter: string | null; modemOnline: boolean; startedAt: string }[]
   waitingTermCount: number
   waitingTerms: { id: string; buildingName: string; siteName: string | null; name: string; invoiceTotal: number; createdAt: string }[]
 }
 export type ProblemKind = 'all' | 'defective' | 'warning' | 'unread'
 export type ProblemMeter = { id: string; number: string; type: MeterType; buildingId: string; buildingName: string; siteName: string | null; flatNumber: string; occupantName: string | null; kind: ProblemKind; problem: string | null; lastAttemptAt: string | null; lastReadingAt: string | null }
-export type DeviceEvent = { id: string; at: string; kind: string; buildingId: string | null; buildingName: string | null; imei: string | null; detail: string | null }
+export type DeviceEvent = { id: string; at: string; kind: string; resellerName: string | null; buildingId: string | null; buildingName: string | null; imei: string | null; detail: string | null }
 export type Audit = { id: string; at: string; action: string; userName: string | null; resellerName: string | null; detail: string | null }
 export type BuildingReport = { buildingId: string; buildingName: string; siteName: string | null; terms: number; gasInvoices: number; invoiceTotal: number; heating: number; hotWater: number; coldWater: number }
 export type ResellerReport = { id: string; name: string; cityId: number; buildings: number; buildingLimit: number | null; meters: number; meterLimit: number | null; modems: number; modemsOnline: number; endsOn: string | null; state: Package['state'] }
@@ -344,6 +361,6 @@ export const auditActions: Record<string, string> = {
   'building.create': 'Bina ekledi', 'building.update': 'Binayı düzenledi', 'building.delete': 'Binayı sildi', 'site.create': 'Site ekledi', 'site.update': 'Siteyi düzenledi', 'site.delete': 'Siteyi sildi',
   'flat.delete': 'Daireyi sildi', 'meter.delete': 'Sayacı sildi', 'meter.number': 'Sayaç numarasını düzeltti', 'meter.replace': 'Sayacı değiştirdi', 'meter.first-index': 'İlk endeksi değiştirdi', 'meters.import': "Excel'den aktardı",
   'modem.delete': 'Modemi sildi', 'modem.imei': 'Modem IMEI değiştirdi', 'cost.delete': 'Gideri sildi', 'term.create': 'Dönem oluşturdu', 'term.approve': 'Dönemi onayladı', 'term.revert': 'Dönem onayını geri aldı', 'term.delete': 'Dönemi sildi',
-  'profile.update': 'Bayi bilgilerini düzenledi', 'reseller.create': 'Bayi ekledi', 'reseller.update': 'Bayiyi düzenledi', 'reseller.delete': 'Bayiyi sildi', 'reseller.logo': 'Logoyu değiştirdi', 'reseller.package': 'Paketi değiştirdi', 'reseller.switch': 'Bayi hesabına geçti',
+  'profile.update': 'Bayi bilgilerini düzenledi', 'reseller.create': 'Bayi ekledi', 'reseller.apply': 'Hesap başvurusu yaptı', 'reseller.approve': 'Bayi başvurusunu onayladı', 'reseller.reject': 'Bayi başvurusunu reddetti', 'reseller.update': 'Bayiyi düzenledi', 'reseller.delete': 'Bayiyi sildi', 'reseller.logo': 'Logoyu değiştirdi', 'reseller.package': 'Paketi değiştirdi', 'reseller.switch': 'Bayi hesabına geçti',
   'role.create': 'Rol ekledi', 'role.update': 'Rolü düzenledi', 'role.delete': 'Rolü sildi', 'user.create': 'Kullanıcı ekledi', 'user.update': 'Kullanıcıyı düzenledi', 'user.delete': 'Kullanıcıyı sildi', 'user.set-password': 'Kullanıcıya şifre belirledi',
 }

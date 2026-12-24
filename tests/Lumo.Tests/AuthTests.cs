@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Lumo.Core.Common;
 using Lumo.Core.Identity;
 
@@ -197,6 +198,90 @@ public class ResellerTests(Rig rig) : IClassFixture<Rig>
         await (await rig.AdminAsync()).PutAsync($"resellers/{r.Id}", body);
         await r.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "users");
         await rig.Anonymous().FailsAsync(HttpStatusCode.Forbidden, "POST", "auth/login", new { email = r.Email, password = Rig.Password });
+    }
+
+    private static JsonObject SignUpBody(string? name = null)
+    {
+        var b = Rig.ResellerBody(name);
+        foreach (var x in new[] { "type", "accountType", "isActive" }) b.Remove(x);
+        b["password"] = Rig.Password;
+        return b;
+    }
+
+    [Fact]
+    public async Task Firma_hesabini_kendi_acar_onaylaninca_kendi_sifresiyle_girer()
+    {
+        var anon = rig.Anonymous();
+        var err = await anon.FailsAsync(HttpStatusCode.BadRequest, "POST", "auth/sign-up", new { password = "kisa" });
+        foreach (var f in new[] { "name", "address", "cityId", "districtId", "contactName", "contactPhone", "contactEmail", "password" }) Assert.NotNull(err["fields"]![f]);
+        Assert.Equal(81, (await anon.GetAsync("cities")).AsArray().Count);
+
+        var body = SignUpBody("Başvuran Firma");
+        // Fazladan gönderilen alan onayı atlatamaz.
+        (body["approvedAt"], body["isActive"], body["kind"]) = ("2020-01-01T00:00:00Z", true, "admin");
+        await anon.PostAsync("auth/sign-up", body);
+        var mail = body["contactEmail"]!.GetValue<string>();
+        Assert.NotNull((await anon.FailsAsync(HttpStatusCode.BadRequest, "POST", "auth/sign-up", body))["fields"]!["contactEmail"]);
+        Assert.Contains(rig.Email.Sent, x => x.To == Rig.AdminEmail && x.Text.Contains("Başvuran Firma"));
+
+        // Onaydan önce giriş, şifre yenileme ve hesaba geçiş kapalıdır; yanlış şifreyle başvurunun durumu öğrenilemez.
+        Assert.Equal("pending_approval", (await anon.FailsAsync(HttpStatusCode.Forbidden, "POST", "auth/login", new { email = mail, password = Rig.Password }))["code"]!.GetValue<string>());
+        Assert.Equal("invalid_login", (await anon.FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", new { email = mail, password = "Yanlis-Sifre1" }))["code"]!.GetValue<string>());
+        await anon.PostAsync("auth/forgot-password", new { email = mail });
+        Assert.DoesNotContain(rig.Email.Sent, x => x.To == mail);
+        var admin = await rig.AdminAsync();
+        Assert.Equal(0, (await admin.GetAsync("resellers?search=basvuran"))["total"]!.GetValue<int>());
+        var row = (await admin.GetAsync("resellers?pending=true&search=basvuran"))["items"]!.AsArray().Single()!;
+        var id = row["id"]!.GetValue<Guid>();
+        Assert.DoesNotContain(id.ToString(), (await admin.GetAsync("auth/resellers")).ToJsonString());
+        await admin.FailsAsync(HttpStatusCode.NotFound, "POST", "auth/switch-reseller", new { resellerId = id });
+        await (await rig.ResellerAsync()).Client.FailsAsync(HttpStatusCode.Forbidden, "POST", $"resellers/{id}/approve");
+
+        await admin.PostAsync($"resellers/{id}/approve");
+        await admin.FailsAsync(HttpStatusCode.Conflict, "POST", $"resellers/{id}/approve");
+        Assert.Contains(rig.Email.Sent, x => x.To == mail && x.Subject == "Hesabınız onaylandı");
+        var me = await (await anon.LoginAsync(mail, Rig.Password)).GetAsync("auth/me");
+        Assert.Equal((false, "Başvuran Firma", id), (me["mustChangePassword"]!.GetValue<bool>(), me["resellerName"]!.GetValue<string>(), me["resellerId"]!.GetValue<Guid>()));
+        Assert.Contains("users.create", me["permissions"]!.ToJsonString());
+        Assert.DoesNotContain("resellers.", me["permissions"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Basvuru_kayitli_firma_adini_aciga_vurmaz_onayda_denetlenir_ve_reddedilebilir()
+    {
+        await rig.ResellerAsync("Kayıtlı Firma");
+        var body = SignUpBody("Kayıtlı Firma");
+        await rig.Anonymous().PostAsync("auth/sign-up", body);
+        var admin = await rig.AdminAsync();
+        async Task<Guid> Pending() => (await admin.GetAsync("resellers?pending=true&search=kayitli"))["items"]!.AsArray().Single()!["id"]!.GetValue<Guid>();
+        var id = await Pending();
+        Assert.Equal("name_taken", (await admin.FailsAsync(HttpStatusCode.Conflict, "POST", $"resellers/{id}/approve"))["code"]!.GetValue<string>());
+        await admin.DeleteAsync($"resellers/{id}");
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", new { email = body["contactEmail"]!.GetValue<string>(), password = Rig.Password });
+        // Reddedilen firma aynı e-postayla yeniden başvurabilir.
+        body["name"] = "Kayıtlı Firma 2";
+        await rig.Anonymous().PostAsync("auth/sign-up", body);
+        await admin.PostAsync($"resellers/{await Pending()}/approve");
+        await rig.Anonymous().LoginAsync(body["contactEmail"]!.GetValue<string>(), Rig.Password);
+    }
+
+    [Fact]
+    public async Task Logoyu_bayinin_her_kullanicisi_gorur_baska_bayi_goremez()
+    {
+        var r = await rig.ResellerAsync();
+        async Task<string?> Version(Client c) => (await c.GetAsync("auth/me"))["logoVersion"]?.GetValue<string>();
+        Assert.Null(await Version(r.Client));
+        await r.Client.FailsAsync(HttpStatusCode.NotFound, "GET", "auth/logo");
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+        await r.Client.PutAsync("profile/logo", new ByteArrayContent(png));
+        var user = (await r.Client.UserAsync(await r.Client.RoleAsync("Yetkisiz", Permissions.BuildingsView))).Client;
+        Assert.NotNull(await Version(user));
+        Assert.Equal(png, await (await user.SendAsync("GET", "auth/logo")).Content.ReadAsByteArrayAsync());
+        await (await rig.ResellerAsync()).Client.FailsAsync(HttpStatusCode.NotFound, "GET", "auth/logo");
+        var admin = await rig.AdminAsync();
+        Assert.Null(await Version(admin));
+        await admin.PostAsync("auth/switch-reseller", new { resellerId = r.Id });
+        Assert.NotNull(await Version(admin));
     }
 
     [Fact]

@@ -3,7 +3,7 @@ import { Link, Route, Routes, useLocation } from 'react-router'
 import { Layout } from '@/components/app/layout'
 import { Button } from '@/components/ui/button'
 import { useMe } from '@/lib/hooks'
-import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage } from '@/pages/auth'
+import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage, SignUpPage } from '@/pages/auth'
 import { BuildingPage } from '@/pages/building'
 import { HomePage } from '@/pages/home'
 import { LogsPage, ProblemsPage, ReportsPage } from '@/pages/monitor'
@@ -27,7 +27,7 @@ export default function App() {
   if (pathname === '/sifre-belirle') return <Routes><Route path="/sifre-belirle" element={<ResetPage />} /><Route path="*" element={null} /></Routes>
   if (error) return <div className="grid min-h-svh place-content-center gap-4 p-6 text-center"><p>{error.message}</p><Button onClick={() => refetch()}>Tekrar dene</Button></div>
   if (isPending) return null
-  if (!me) return <Routes><Route path="/sifremi-unuttum" element={<ForgotPage />} /><Route path="*" element={<LoginPage />} /></Routes>
+  if (!me) return <Routes><Route path="/sifremi-unuttum" element={<ForgotPage />} /><Route path="/hesap-olustur" element={<SignUpPage />} /><Route path="*" element={<LoginPage />} /></Routes>
   if (me.mustChangePassword && !me.isActing) return <ChangePasswordPage me={me} forced />
 
   const guard = (permission: string, page: ReactNode) => (me.permissions.includes(permission) ? page : <Empty text="Bu sayfa için yetkiniz yok." />)

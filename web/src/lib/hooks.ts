@@ -25,6 +25,15 @@ export function useCan() {
 
 export const useCities = () => useQuery({ queryKey: ['cities'], queryFn: () => api<City[]>('GET', 'cities'), staleTime: Infinity })
 
+/** "Kadıköy, İstanbul" */
+export function usePlace() {
+  const { data } = useCities()
+  return (x: { cityId: number; districtId: number | null }) => {
+    const city = data?.find((c) => c.id === x.cityId)
+    return [city?.districts.find((d) => d.id === x.districtId)?.name, city?.name].filter(Boolean).join(', ')
+  }
+}
+
 export const useBuildings = (enabled = true) => useQuery({ enabled, queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null }[]>('GET', 'buildings') })
 
 export function useDebounced<T>(value: T, ms = 300) {
@@ -103,6 +112,8 @@ export const formatDate = (iso: string | null, time = false) =>
 const plain = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 })
 const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
 export const formatNumber = (v: number | null | undefined) => (v == null ? '—' : plain.format(v))
+/** Tamamlanmadan %100 yazılmaz: 999/1000 "%99" görünür. */
+export const formatRate = (part: number, all: number) => (all === 0 ? '—' : `%${Math.floor((part / all) * 100)}`)
 export const formatMoney = (v: number | null | undefined) => (v == null ? '—' : currency.format(v))
 
 /** "1.234,5", "1234,5" ve "1234.5" aynı sayıdır. "9.000" Türkçe yazımdaki gibi dokuz bindir, dokuz değil. Boşsa null, okunamıyorsa NaN döner. */

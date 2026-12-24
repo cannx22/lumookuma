@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { SubmitButton, TextField } from '@/components/app/form'
+import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Logo } from '@/components/app/layout'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { api, type Me } from '@/lib/api'
-import { useSubmit } from '@/lib/hooks'
+import { useCities, useSubmit } from '@/lib/hooks'
 
 /** Mekanik sayaç: her hane kendi değerine kadar bir kez döner. Süsleme olduğu için ekran okuyucudan gizlidir. */
 function Counter() {
@@ -26,12 +26,12 @@ function Counter() {
   )
 }
 
-function AuthCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function AuthCard({ title, description, wide, children }: { title: string; description?: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className="grid min-h-svh lg:grid-cols-[minmax(26rem,1fr)_1.3fr]">
       <main className="grid content-between gap-10 p-6 sm:p-10">
         <Logo />
-        <div className="grid w-full max-w-sm gap-6 justify-self-center">
+        <div className={`grid w-full gap-6 justify-self-center ${wide ? 'max-w-lg' : 'max-w-sm'}`}>
           <div>
             <h1 className="text-3xl font-semibold tracking-[-0.02em]">{title}</h1>
             {description && <p className="mt-2 text-muted-foreground">{description}</p>}
@@ -70,6 +70,41 @@ export function LoginPage() {
         </div>
         <SubmitButton busy={busy} size="lg" className="h-10">Giriş yap</SubmitButton>
       </form>
+      <p className="border-t pt-5 text-sm text-muted-foreground">Firmanızın hesabı yok mu? <Link to="/hesap-olustur" className="font-medium text-primary hover:underline">Hesap oluştur</Link></p>
+    </AuthCard>
+  )
+}
+
+/** Firma hesabını kendisi açar; yönetici onaylayınca aynı e-posta ve şifreyle girer. */
+export function SignUpPage() {
+  const { busy, errors, run } = useSubmit()
+  const { data: cities } = useCities()
+  const [sent, setSent] = useState(false)
+  const [f, set] = useState({ name: '', address: '', cityId: '', districtId: '', contactName: '', contactPhone: '', contactEmail: '', password: '' })
+  const text = (key: keyof typeof f, label: string, extra: object = {}) => <TextField label={label} value={f[key]} onChange={(v) => set({ ...f, [key]: v })} error={errors[key]} {...extra} />
+  const wide = { className: 'sm:col-span-2' }
+  if (sent) return (
+    <AuthCard title="Başvurunuz alındı" description={`${f.name} hesabı incelenip onaylandıktan sonra ${f.contactEmail} adresi ve belirlediğiniz şifreyle giriş yapabilirsiniz.`}>
+      <Link to="/" className="text-sm text-primary hover:underline">Girişe dön</Link>
+    </AuthCard>
+  )
+  return (
+    <AuthCard wide title="Hesap oluştur" description="Firmanızın bilgilerini yazın ve şifrenizi belirleyin. Başvurunuz onaylanınca giriş yapabilirsiniz.">
+      <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
+        e.preventDefault()
+        run(() => api('POST', 'auth/sign-up', { ...f, cityId: Number(f.cityId) || 0, districtId: f.districtId ? Number(f.districtId) : null }), () => { setSent(true); scrollTo(0, 0) })
+      }}>
+        {text('name', 'Firma adı', { ...wide, autoComplete: 'organization', autoFocus: true })}
+        <SelectField label="İl" value={f.cityId} onChange={(cityId) => set({ ...f, cityId, districtId: '' })} error={errors.cityId} options={(cities ?? []).map((c) => ({ value: String(c.id), label: c.name }))} />
+        <SelectField label="İlçe" value={f.districtId} onChange={(districtId) => set({ ...f, districtId })} error={errors.districtId} disabled={!f.cityId} options={(cities?.find((c) => String(c.id) === f.cityId)?.districts ?? []).map((d) => ({ value: String(d.id), label: d.name }))} />
+        {text('address', 'Açık adres', { ...wide, autoComplete: 'street-address' })}
+        {text('contactName', 'Yetkili ad soyad', { autoComplete: 'name' })}
+        {text('contactPhone', 'Telefon', { type: 'tel', autoComplete: 'tel' })}
+        {text('contactEmail', 'E-posta', { ...wide, type: 'email', autoComplete: 'username', hint: 'Giriş yaparken bu adresi kullanırsınız.' })}
+        {text('password', 'Şifre', { ...wide, type: 'password', autoComplete: 'new-password', hint: rule })}
+        <SubmitButton busy={busy} size="lg" className="h-10 sm:col-span-2">Başvuruyu gönder</SubmitButton>
+      </form>
+      <Link to="/" className="text-sm text-primary hover:underline">Zaten hesabım var, giriş yap</Link>
     </AuthCard>
   )
 }

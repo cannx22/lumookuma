@@ -65,7 +65,7 @@ public static class Permissions
     ];
 
     public static readonly IReadOnlySet<string> ForReseller = All.Where(x => !x.AdminOnly).Select(x => x.Name).ToHashSet();
-    /// <summary>Bayi hesabına geçmemiş sistem yöneticisi. Bayinin işini ancak o bayinin hesabına geçince yapar.</summary>
-    private static readonly string[] AdminAreas = ["resellers.", "users.", "roles.", ModemsView, ModemsUnknown, AuditView];
+    /// <summary>Bayi hesabına geçmemiş sistem yöneticisi. Bayinin işini ancak o bayinin hesabına geçince yapar; tek istisna modem silmedir (ekleme ve taşıma hesap ister).</summary>
+    private static readonly string[] AdminAreas = ["resellers.", "users.", "roles.", ModemsView, ModemsManage, ModemsUnknown, EventsView, AuditView];
     public static readonly IReadOnlySet<string> ForAdmin = All.Where(x => AdminAreas.Any(a => x.Name.StartsWith(a))).Select(x => x.Name).ToHashSet();
 }

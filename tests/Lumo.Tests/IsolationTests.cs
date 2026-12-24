@@ -129,7 +129,7 @@ public class IsolationTests(Rig rig) : IClassFixture<Rig>
         var missing = rig.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null && e.Metadata.GetMetadata<AccessRule>() is null).Select(e => e.DisplayName);
         Assert.Empty(missing);
-        string[] open = ["/health", "/api/v1/auth/login", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/{**rest}", "{*path:nonfile}"];
+        string[] open = ["/health", "/api/v1/auth/login", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/auth/sign-up", "/api/v1/cities", "/api/{**rest}", "{*path:nonfile}"];
         var anonymous = rig.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null).Select(e => e.RoutePattern.RawText!);
         Assert.Equal(open.Order(), anonymous.Order());

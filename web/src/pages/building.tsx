@@ -2,17 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { Gauge, History, Pencil, PencilLine, Plus, RadioTower, Repeat2, Split, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { BackLink, ConfirmDialog, MeterMark, PageHeader, Register, SearchBox, States, Status } from '@/components/app/common'
+import { BackLink, ConfirmDialog, FormBar, MeterMark, PageHeader, Register, SearchBox, States, Status } from '@/components/app/common'
 import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
-import { SelectField, TextField } from '@/components/app/form'
+import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, flatTypes, meterTypes, options, readingSources, rooms, sharings, type Building, type Flat, type Meter, type MeterType, type Reading, type Sharing } from '@/lib/api'
 import { formatDate, formatNumber, inputNumber, sendNumber, useCan, useSubmit } from '@/lib/hooks'
-import { BuildingModems, ModemSummary, ReadingBar } from './modems'
+import { BuildingModem, ReadingBar } from './modems'
 import { BuildingCosts } from './costs'
+import { DeleteBuildingDialog } from './properties'
 import { ExcelMenu } from './sheets'
 import { OwnerTerms } from './terms'
 
@@ -30,7 +33,7 @@ export function BuildingPage() {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const [query, setQuery] = useSearchParams()
-  const { busy, run } = useSubmit(['properties', 'site', 'package'])
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const { data: b, error } = useQuery({ queryKey: ['building', id], queryFn: () => api<Building>('GET', `buildings/${id}`) })
   return (
     <>
@@ -43,24 +46,20 @@ export function BuildingPage() {
             {can('buildings.delete') && <Menu label="Bina işlemleri"><DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}><Trash2 />Binayı sil</DropdownMenuItem></Menu>}
           </PageHeader>
           <div className={`grid divide-y rounded-xl border lg:divide-x lg:divide-y-0 ${can('modems.view') ? 'lg:grid-cols-[1.4fr_1fr]' : ''}`}>
-            <ReadingBar buildingId={b.id} />
-            {can('modems.view') && <ModemSummary building={b} onManage={() => setQuery({ sekme: 'modemler' }, { replace: true })} />}
+            <ReadingBar buildingId={b.id} selected={[...selected]} onRead={() => setSelected(new Set())} />
+            {can('modems.view') && <BuildingModem building={b} />}
           </div>
-          <Tabs value={query.get('sekme') ?? 'daireler'} onValueChange={(sekme) => setQuery(sekme === 'daireler' ? {} : { sekme }, { replace: true })} className="gap-5">
+          <Tabs value={['donemler', 'giderler'].includes(query.get('sekme') ?? '') ? query.get('sekme')! : 'daireler'} onValueChange={(sekme) => setQuery(sekme === 'daireler' ? {} : { sekme }, { replace: true })} className="gap-5">
             <TabsList>
               <TabsTrigger value="daireler">Daireler</TabsTrigger>
               {can('terms.view') && <TabsTrigger value="donemler">Dönemler</TabsTrigger>}
               {can('terms.view') && <TabsTrigger value="giderler">Giderler</TabsTrigger>}
-              {can('modems.view') && <TabsTrigger value="modemler">Modemler</TabsTrigger>}
             </TabsList>
-            <TabsContent value="daireler" className="grid gap-5"><Flats buildingId={b.id} /></TabsContent>
+            <TabsContent value="daireler" className="grid gap-5"><Flats buildingId={b.id} selected={selected} onSelect={setSelected} /></TabsContent>
             <TabsContent value="donemler" className="grid gap-5"><OwnerTerms buildingId={b.id} /></TabsContent>
             <TabsContent value="giderler" className="grid gap-5"><BuildingCosts buildingId={b.id} /></TabsContent>
-            <TabsContent value="modemler" className="grid gap-5"><BuildingModems building={b} /></TabsContent>
           </Tabs>
-          <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} busy={busy} title="Bina silinsin mi?" confirm="Binayı sil"
-            description={<><strong>{b.name}</strong>, {b.flatCount} dairesi ve {b.meterCount} sayacıyla listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
-            onConfirm={() => run(() => api('DELETE', `buildings/${id}`), () => navigate(b.siteId ? `/siteler/${b.siteId}` : '/binalar'), 'Bina silindi.')} />
+          {deleting && <DeleteBuildingDialog building={b} onClose={() => setDeleting(false)} onDone={() => navigate(b.siteId ? `/siteler/${b.siteId}` : '/binalar')} />}
         </>}
       </States>
     </>
@@ -74,10 +73,10 @@ export function MeterState({ meter: m }: { meter: Meter }) {
   return <Status tone="ok">Okundu</Status>
 }
 
-const ledger = 'md:grid-cols-[14rem_1fr] md:gap-x-6'
-const meterGrid = 'md:grid md:grid-cols-[minmax(8.5rem,1.3fr)_5.5rem_5.5rem_5.5rem_minmax(8.5rem,1.2fr)_auto] md:gap-x-4'
+const ledger = 'xl:grid-cols-[10.5rem_1fr] xl:gap-x-4'
+const meterGrid = 'xl:grid xl:grid-cols-[1.25rem_minmax(7.5rem,1.2fr)_7.25rem_7.25rem_5rem_5.5rem_minmax(6.5rem,1fr)_auto] xl:gap-x-3'
 
-function Flats({ buildingId }: { buildingId: string }) {
+function Flats({ buildingId, selected, onSelect }: { buildingId: string; selected: ReadonlySet<string>; onSelect: (ids: ReadonlySet<string>) => void }) {
   const can = useCan()
   const [search, setSearch] = useState('')
   const [only, setOnly] = useState('')
@@ -92,6 +91,12 @@ function Flats({ buildingId }: { buildingId: string }) {
       ?.map((f) => ({ ...f, meters: f.meters.filter((m) => !only || (only === 'problem' ? m.isDefective || !!m.problem || m.lastIndex === null : m.type === only)) }))
       .filter((f) => (!only || f.meters.length > 0) && (!t || [f.number, f.occupantName, f.phone, String(f.subscriberNo), ...f.meters.map((m) => m.number)].some((x) => x?.toLocaleLowerCase('tr').includes(t))))
   }, [data, search, only])
+  const start = (body: object, done?: () => void) => read.run(() => api('POST', `buildings/${buildingId}/reading`, body), done, 'Okuma sırasına alındı.')
+  // Yalnız modemle okunan sayaçlar seçilir; "tümünü seç" o an listede görünenleri kapsar.
+  const selectable = can('readings.start') ? (rows ?? []).flatMap((f) => f.meters).filter((m) => m.method === 'modem').map((m) => m.id) : []
+  const chosen = selectable.filter((id) => selected.has(id)).length
+  const toggle = (ids: string[], on: boolean) => { const next = new Set(selected); for (const id of ids) if (on) next.add(id); else next.delete(id); onSelect(next) }
+  const all = selectable.length > 0 && <Checkbox aria-label="Listedeki tüm sayaçları seç" checked={chosen === 0 ? false : chosen === selectable.length ? true : 'indeterminate'} onCheckedChange={() => toggle(selectable, chosen < selectable.length)} />
   return (
     <>
       <div className="flex flex-wrap gap-3 sm:items-start">
@@ -101,12 +106,16 @@ function Flats({ buildingId }: { buildingId: string }) {
       </div>
       <States error={error} loading={!rows} empty={rows?.length === 0 && (search || only ? 'Aramanıza uyan daire yok.' : 'Bu binada henüz daire yok.')}>
         <div className="overflow-hidden rounded-xl border">
-          <div aria-hidden className={`hidden border-b bg-muted/70 px-5 py-2 text-xs font-medium text-muted-foreground md:grid ${ledger}`}><span>Daire</span><span className={meterGrid}><span>Sayaç</span><span className="text-right">İlk endeks</span><span className="text-right">Son endeks</span><span className="text-right">Tüketim</span><span>Durum</span><span className="w-9" /></span></div>
+          <div className={`hidden border-b bg-muted/70 px-5 py-2 text-xs font-medium text-muted-foreground xl:grid ${ledger}`}>
+            <span>Daire</span>
+            <span className={meterGrid}><span>{all}</span><span>Sayaç no</span><span className="text-right">İlk okuma</span><span className="text-right">Son okuma</span><span className="text-right">Giriş / çıkış</span><span className="text-right">Tüketim</span><span>Durum</span><span className="w-9" /></span>
+          </div>
+          {all && <Label className="border-b bg-muted/70 px-4 py-2.5 font-normal xl:hidden">{all}Tümünü seç</Label>}
           <ul className="divide-y">
             {rows?.map((f) => (
-              <li key={f.id} aria-label={`Daire ${f.number}`} className={`md:grid md:px-5 ${ledger}`}>
-                <div className="flex items-start gap-1 max-md:bg-muted/50 max-md:px-4 max-md:py-2 md:py-3">
-                  <div className="min-w-0 flex-1 max-md:py-1.5">
+              <li key={f.id} aria-label={`Daire ${f.number}`} className={`xl:grid xl:px-5 ${ledger}`}>
+                <div className="flex items-start gap-1 max-xl:bg-muted/50 max-xl:px-4 max-xl:py-2 xl:py-3">
+                  <div className="min-w-0 flex-1 max-xl:py-1.5">
                     <div className="font-semibold">{flatTypes[f.type]} {f.number}</div>
                     {f.occupantName && <div className="truncate" title={f.occupantName}>{f.occupantName}</div>}
                     <div className="text-sm text-muted-foreground">{formatNumber(f.floorArea)} m²{f.isIncludedInShared ? '' : ', ortak gidere dahil değil'}</div>
@@ -121,17 +130,19 @@ function Flats({ buildingId }: { buildingId: string }) {
                 </div>
                 <div className="divide-y divide-border/60">
                   {f.meters.map((m) => (
-                    <div key={m.id} className={`items-center py-2.5 max-md:grid max-md:grid-cols-[1fr_auto] max-md:gap-x-3 max-md:gap-y-2 max-md:px-4 ${meterGrid}`}>
-                      <div className="flex gap-2.5"><span className="mt-1"><MeterMark type={m.type} /></span><div className="min-w-0"><div className="font-medium tabular-nums">{m.number}</div><div className="text-sm text-muted-foreground">{meterTypes[m.type]}{m.isExempt && ', muaf'}{m.sharing !== 'none' && `, ${sharings[m.sharing].toLocaleLowerCase('tr')}`}</div></div></div>
-                      <div className="col-span-2 grid grid-cols-3 gap-3 max-md:order-last md:contents">
-                        <Cell label="İlk endeks"><Register value={m.firstIndex} className="text-muted-foreground" /></Cell>
-                        <Cell label="Son endeks"><Register value={m.lastIndex} className="font-medium" /></Cell>
-                        <Cell label="Tüketim"><Register value={m.usage} className="font-medium" />{m.carriedUsage > 0 && <span className="block text-xs text-muted-foreground">{formatNumber(m.carriedUsage)} eski sayaçtan</span>}</Cell>
+                    <div key={m.id} data-selected={selected.has(m.id) || undefined} className={`items-center py-2.5 data-selected:bg-accent/60 max-xl:grid max-xl:grid-cols-[auto_1fr_auto] max-xl:gap-x-3 max-xl:gap-y-2 max-xl:px-4 ${meterGrid}`}>
+                      <span className="flex">{can('readings.start') && m.method === 'modem' && <Checkbox className="relative after:absolute after:-inset-3" aria-label={`${m.number} sayacını seç`} checked={selected.has(m.id)} onCheckedChange={(on) => toggle([m.id], on === true)} />}</span>
+                      <div className="flex min-w-0 gap-2.5"><span className="mt-1"><MeterMark type={m.type} /></span><div className="min-w-0"><div className="font-medium break-all tabular-nums">{m.number}</div><div className="text-sm text-muted-foreground">{meterTypes[m.type]}{m.isExempt && ', muaf'}{m.sharing !== 'none' && `, ${sharings[m.sharing].toLocaleLowerCase('tr')}`}</div></div></div>
+                      <div className="col-span-3 grid grid-cols-2 gap-3 max-xl:order-last sm:grid-cols-4 xl:contents">
+                        <Cell label="İlk okuma"><Register value={m.firstIndex} /><When at={m.termFirstReadingAt} /></Cell>
+                        <Cell label="Son okuma"><Register value={m.lastIndex} className="font-medium" /><When at={m.termLastReadingAt} /></Cell>
+                        <Cell label="Giriş / çıkış">{m.flowTemp === null && m.returnTemp === null ? <span className="text-muted-foreground">—</span> : <><span className="block tabular-nums">{degrees(m.flowTemp)}</span><span className="block text-muted-foreground tabular-nums">{degrees(m.returnTemp)}</span></>}</Cell>
+                        <Cell label="Tüketim"><Register value={m.usage} className="font-medium" />{m.usage !== null && <span className="text-xs text-muted-foreground"> {units[m.type]}</span>}{m.carriedUsage > 0 && <span className="block text-xs text-muted-foreground">{formatNumber(m.carriedUsage)} eski sayaçtan</span>}</Cell>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:order-last max-md:col-span-2 md:grid"><MeterState meter={m} />{m.termLastReadingAt && <span className="text-xs text-muted-foreground">{formatDate(m.termLastReadingAt, true)}</span>}</div>
+                      <div className="max-xl:order-last max-xl:col-span-3"><MeterState meter={m} /></div>
                       <Menu label={`${m.number} sayacı için işlemler`}>
                         <DropdownMenuItem onSelect={() => setModal({ kind: 'history', flat: f, meter: m })}><History />Okuma geçmişi</DropdownMenuItem>
-                        {can('readings.start') && m.method === 'modem' && <DropdownMenuItem onSelect={() => read.run(() => api('POST', `buildings/${buildingId}/reading`, { meterId: m.id }), undefined, 'Sayaç okuma sırasına alındı.')}><RadioTower />Şimdi oku</DropdownMenuItem>}
+                        {can('readings.start') && m.method === 'modem' && <DropdownMenuItem onSelect={() => start({ meterId: m.id })}><RadioTower />Şimdi oku</DropdownMenuItem>}
                         {can('meters.set-index') && <DropdownMenuItem onSelect={() => setModal({ kind: 'index', flat: f, meter: m })}><Gauge />Endeks gir</DropdownMenuItem>}
                         {can('meters.update') && <>
                           {m.type === 'calorimeter' && <DropdownMenuItem onSelect={() => setModal({ kind: 'sharing', flat: f, meter: m })}><Split />Paylaşım tipi</DropdownMenuItem>}
@@ -143,7 +154,7 @@ function Flats({ buildingId }: { buildingId: string }) {
                       </Menu>
                     </div>
                   ))}
-                  {f.meters.length === 0 && <div className="flex h-full items-center px-4 py-3 text-sm text-muted-foreground md:px-0">{can('meters.create') && !only && !search
+                  {f.meters.length === 0 && <div className="flex h-full items-center px-4 py-3 text-sm text-muted-foreground xl:px-0">{can('meters.create') && !only && !search
                     ? <Button size="sm" variant="ghost" className="-ml-3 text-primary" aria-label={`Daire ${f.number} için sayaç ekle`} onClick={() => setModal({ kind: 'meter', flat: f, meter: null })}><Plus />Sayaç ekle</Button> : 'Sayaç yok'}</div>}
                 </div>
               </li>
@@ -151,6 +162,13 @@ function Flats({ buildingId }: { buildingId: string }) {
           </ul>
         </div>
       </States>
+      {selected.size > 0 && (
+        <FormBar>
+          <span className="mr-auto self-center font-medium" role="status">{selected.size} sayaç seçildi</span>
+          <Button type="button" variant="outline" onClick={() => onSelect(new Set())}>Seçimi kaldır</Button>
+          <SubmitButton type="button" busy={read.busy} onClick={() => start({ meterIds: [...selected] }, () => onSelect(new Set()))}><RadioTower />Seçilenleri oku</SubmitButton>
+        </FormBar>
+      )}
       {modal?.kind === 'flat' && <FlatDialog buildingId={buildingId} flat={modal.flat} area={data?.at(-1)?.floorArea} onClose={close} />}
       {modal?.kind === 'meter' && <MeterDialog flat={modal.flat} meter={modal.meter} onClose={close} />}
       {modal?.kind === 'replace' && <ReplaceDialog meter={modal.meter} onClose={close} />}
@@ -159,15 +177,18 @@ function Flats({ buildingId }: { buildingId: string }) {
       {modal?.kind === 'history' && <HistoryDialog meter={modal.meter} onClose={close} />}
       <ConfirmDialog open={modal?.kind === 'delete-flat'} onClose={close} busy={busy} title="Daire silinsin mi?" confirm="Daireyi sil"
         description={<><strong>Daire {modal?.kind === 'delete-flat' && modal.flat.number}</strong> ve sayaçları listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
-        onConfirm={() => modal?.kind === 'delete-flat' && run(() => api('DELETE', `flats/${modal.flat.id}`), close, 'Daire silindi.')} />
+        onConfirm={() => modal?.kind === 'delete-flat' && run(() => api('DELETE', `flats/${modal.flat.id}`), () => { toggle(modal.flat.meters.map((m) => m.id), false); close() }, 'Daire silindi.')} />
       <ConfirmDialog open={modal?.kind === 'delete-meter'} onClose={close} busy={busy} title="Sayaç silinsin mi?" confirm="Sayacı sil"
         description={<><strong>{modal?.kind === 'delete-meter' && modal.meter.number}</strong> artık okunmaz ve faturaya girmez. Sayaç yenisiyle değiştiyse silmek yerine "Sayaç değişti" işlemini kullanın; tüketim kaybolmaz.</>}
-        onConfirm={() => modal?.kind === 'delete-meter' && run(() => api('DELETE', `meters/${modal.meter.id}`), close, 'Sayaç silindi.')} />
+        onConfirm={() => modal?.kind === 'delete-meter' && run(() => api('DELETE', `meters/${modal.meter.id}`), () => { toggle([modal.meter.id], false); close() }, 'Sayaç silindi.')} />
     </>
   )
 }
 
-const Cell = ({ label, children }: { label: string; children: ReactNode }) => <div className="md:text-right"><div className="text-xs text-muted-foreground md:hidden">{label}</div>{children}</div>
+const units: Record<MeterType, string> = { calorimeter: 'kWh', heatShare: '', hotWater: 'm³', coldWater: 'm³', electric: 'kWh' }
+const degrees = (v: number | null) => (v === null ? '—' : `${formatNumber(v)} °C`)
+const When = ({ at }: { at: string | null }) => <span className="block text-xs text-muted-foreground tabular-nums">{at ? formatDate(at, true) : 'Okunmadı'}</span>
+const Cell = ({ label, children }: { label: string; children: ReactNode }) => <div className="xl:text-right"><div className="text-xs text-muted-foreground xl:hidden">{label}</div>{children}</div>
 
 function FlatDialog({ buildingId, flat, area, onClose }: { buildingId: string; flat: Flat | null; area?: number; onClose: () => void }) {
   const { busy, errors, run } = useSubmit(refresh)

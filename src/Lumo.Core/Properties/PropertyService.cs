@@ -8,9 +8,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lumo.Core.Properties;
 
-public sealed record BuildingListItem(Guid Id, string Name, int FlatCount, int MeterCount, int ProblemCount, int ModemCount, int ModemsOnline);
+/// <param name="ReadCount">Bu dönem okunmuş ve son denemesi başarısız olmayan sayaç (ana sayfadaki okuma oranıyla aynı tanım).</param>
+public sealed record BuildingListItem(Guid Id, string Name, int CityId, int? DistrictId, int FlatCount, int MeterCount, int ReadCount, int ProblemCount, int InvoiceDay, int? ReadingEveryDays, int ModemCount, int ModemsOnline, string? ModemImei, bool ModemWaiting);
 /// <summary>"Binalar" listesinin satırı: ya tek bina ya da blokları içinde bir site.</summary>
-public sealed record PropertyListItem(Guid Id, bool IsSite, string Name, int CityId, int? DistrictId, int FlatCount, int MeterCount, int ProblemCount, int ModemCount, int ModemsOnline, IReadOnlyList<BuildingListItem> Blocks);
+public sealed record PropertyListItem(Guid Id, bool IsSite, string Name, int CityId, int? DistrictId, int FlatCount, int MeterCount, int ReadCount, int ProblemCount, int ModemCount, int ModemsOnline, BuildingListItem? Building, IReadOnlyList<BuildingListItem> Blocks);
 /// <summary>Seçim listeleri için: "Işık Sitesi, A Blok" veya "Çınar Apartmanı".</summary>
 public sealed record BuildingOption(Guid Id, string Name, Guid? SiteId, string? SiteName);
 public sealed record SiteDto(Guid Id, string Name, int CityId, int? DistrictId, string? Address, IReadOnlyList<BuildingListItem> Blocks);
@@ -42,7 +43,8 @@ public sealed class PropertyService(AppDb db, CurrentUser current, PackageServic
         return new(page.Select(x =>
         {
             var own = buildings.Where(b => x.IsSite ? b.SiteId == x.Id : b.Item.Id == x.Id).Select(b => b.Item).ToList();
-            return new PropertyListItem(x.Id, x.IsSite, x.Name, x.CityId, x.DistrictId, own.Sum(b => b.FlatCount), own.Sum(b => b.MeterCount), own.Sum(b => b.ProblemCount), own.Sum(b => b.ModemCount), own.Sum(b => b.ModemsOnline), x.IsSite ? own : []);
+            return new PropertyListItem(x.Id, x.IsSite, x.Name, x.CityId, x.DistrictId, own.Sum(b => b.FlatCount), own.Sum(b => b.MeterCount), own.Sum(b => b.ReadCount), own.Sum(b => b.ProblemCount), own.Sum(b => b.ModemCount), own.Sum(b => b.ModemsOnline),
+                x.IsSite ? null : own.FirstOrDefault(), x.IsSite ? own : []);
         }).ToList(), total);
     }
 
@@ -54,10 +56,11 @@ public sealed class PropertyService(AppDb db, CurrentUser current, PackageServic
         var online = clock.GetUtcNow().UtcDateTime - Modem.OnlineFor;
         return (await query.OrderBy(x => x.Name).Select(x => new
         {
-            x.SiteId, x.Id, x.Name, Flats = x.Flats.Count(f => f.DeletedAt == null),
-            Meters = db.Meters.Count(m => m.BuildingId == x.Id), Problems = db.Meters.Count(m => m.BuildingId == x.Id && m.IsDefective),
-            Modems = db.Modems.Count(m => m.BuildingId == x.Id), Online = db.Modems.Count(m => m.BuildingId == x.Id && m.HeartbeatAt > online)
-        }).ToListAsync(ct)).Select(x => (x.SiteId, new BuildingListItem(x.Id, x.Name, x.Flats, x.Meters, x.Problems, x.Modems, x.Online))).ToList();
+            x.SiteId, x.Id, x.Name, x.CityId, x.DistrictId, x.InvoiceDay, x.ReadingEveryDays, Flats = x.Flats.Count(f => f.DeletedAt == null),
+            Meters = db.Meters.Count(m => m.BuildingId == x.Id), Read = db.Meters.Count(m => m.BuildingId == x.Id && !m.IsDefective && m.TermLastReadingAt != null), Problems = db.Meters.Count(m => m.BuildingId == x.Id && m.IsDefective),
+            Modems = db.Modems.Count(m => m.BuildingId == x.Id), Online = db.Modems.Count(m => m.BuildingId == x.Id && m.HeartbeatAt > online),
+            Modem = db.Modems.Where(m => m.BuildingId == x.Id).OrderByDescending(m => m.HeartbeatAt > online).ThenBy(m => m.CreatedAt).Select(m => new { m.Imei, Waiting = m.ActivatedAt == null }).FirstOrDefault()
+        }).ToListAsync(ct)).Select(x => (x.SiteId, new BuildingListItem(x.Id, x.Name, x.CityId, x.DistrictId, x.Flats, x.Meters, x.Read, x.Problems, x.InvoiceDay, x.ReadingEveryDays, x.Modems, x.Online, x.Modem?.Imei, x.Modem?.Waiting ?? false))).ToList();
     }
 
     public async Task<SiteDto> GetSiteAsync(Guid id, CancellationToken ct)

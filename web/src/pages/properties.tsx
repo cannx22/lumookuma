@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Building2, ChevronRight, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
-import { useState } from 'react'
+import { Building2, Eye, Pencil, Plus, RadioTower, Trash2, Warehouse } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { BackLink, ConfirmDialog, FormBar, More, PageHeader, Pager, SearchBox, Section, States, Status } from '@/components/app/common'
+import { BackLink, ConfirmDialog, DataList, FormBar, More, PageHeader, ReadRate, SearchBox, Section, States, Status } from '@/components/app/common'
 import { Menu } from '@/components/app/dialogs'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
@@ -11,33 +11,87 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, type Block, type Building, type Paged, type Property, type Site } from '@/lib/api'
-import { inputNumber, sendNumber, useCan, useCities, useDebounced, useSubmit } from '@/lib/hooks'
+import { inputNumber, sendNumber, useCan, useCities, useDebounced, usePlace, useSubmit } from '@/lib/hooks'
 import { ExcelMenu } from './sheets'
 import { OwnerTerms } from './terms'
 
-function ModemState({ block: b }: { block: Block }) {
-  if (!useCan()('modems.view')) return null
-  if (b.modemCount === 0) return <Status tone="idle">Modem yok</Status>
-  const text = b.modemCount === 1 ? '' : `${b.modemsOnline}/${b.modemCount} `
-  return <Status tone={b.modemsOnline === b.modemCount ? 'ok' : b.modemsOnline > 0 ? 'warn' : 'bad'}>{text}{b.modemsOnline > 0 ? 'Modem çevrimiçi' : 'Modem çevrimdışı'}</Status>
-}
-const Problems = ({ count }: { count: number }) => (count > 0 ? <Status tone="bad">{count} okunamadı</Status> : null)
-const counts = (x: { flatCount: number; meterCount: number }) => `${x.flatCount} daire, ${x.meterCount} sayaç`
+const period = (days: number | null) => (days === null ? 'Kapalı' : days === 1 ? 'Her gün' : `${days} günde bir`)
 
-function BlockRow({ block }: { block: Block }) {
+function ModemCell({ block: b }: { block: Block }) {
+  if (b.modemCount === 0) return <Status tone="idle">Modem yok</Status>
   return (
-    <Link to={`/binalar/${block.id}`} className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-muted">
-      <Building2 className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1"><span className="font-medium">{block.name}</span><span className="block text-sm text-muted-foreground">{counts(block)}</span></span>
-      <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2"><Problems count={block.problemCount} /><ModemState block={block} /></span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-    </Link>
+    <span className="grid gap-1 max-md:justify-items-end">
+      <span className="tabular-nums">{b.modemImei}{b.modemCount > 1 && ` ve ${b.modemCount - 1} modem`}</span>
+      {b.modemsOnline > 0 ? <Status tone="ok">Aktif</Status> : b.modemWaiting ? <Status tone="idle">Bağlanması bekleniyor</Status> : <Status tone="bad">Pasif</Status>}
+    </span>
+  )
+}
+
+export function DeleteBuildingDialog({ building: b, onClose, onDone }: { building: { id: string; name: string; flatCount: number; meterCount: number }; onClose: () => void; onDone: () => void }) {
+  const { busy, run } = useSubmit(['properties', 'site', 'package', 'modems', 'modem-summary'])
+  return <ConfirmDialog open onClose={onClose} busy={busy} title="Bina silinsin mi?" confirm="Binayı sil"
+    description={<><strong>{b.name}</strong>, {b.flatCount} dairesi ve {b.meterCount} sayacıyla listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
+    onConfirm={() => run(() => api('DELETE', `buildings/${b.id}`), onDone, 'Bina silindi.')} />
+}
+
+function DeleteSiteDialog({ site: s, onClose, onDone }: { site: { id: string; name: string; blocks: Block[] }; onClose: () => void; onDone: () => void }) {
+  const { busy, run } = useSubmit(['properties', 'package', 'modems', 'modem-summary'])
+  return <ConfirmDialog open onClose={onClose} busy={busy} title="Site silinsin mi?" confirm="Siteyi sil"
+    description={<><strong>{s.name}</strong> ve {s.blocks.length} bloğu, daireleri ve sayaçlarıyla birlikte listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
+    onConfirm={() => run(() => api('DELETE', `sites/${s.id}`), onDone, 'Site silindi.')} />
+}
+
+type Row = { id: string; site?: Property; block?: Block; inSite?: boolean }
+
+/** Bina, blok ve sitelerin ortak tablosu. Sitede toplam görünür, blokları hemen altında listelenir. */
+function PropertyTable({ rows, error, empty, total, page, onPage }: { rows: Row[] | undefined; error?: Error | null; empty: ReactNode; total?: number; page?: number; onPage?: (p: number) => void }) {
+  const can = useCan()
+  const navigate = useNavigate()
+  const place = usePlace()
+  const [deleting, setDeleting] = useState<Row | null>(null)
+  const read = useSubmit(['reading'])
+  const start = (path: string) => read.run(() => api('POST', `${path}/reading`, {}), undefined, 'Okuma başladı.')
+  const data = (r: Row) => (r.site ?? r.block)!
+  return (
+    <>
+      <DataList dense rows={rows} error={error} empty={empty} total={total} page={page} onPage={onPage}
+        columns={[
+          {
+            header: 'Bina', className: 'whitespace-normal', cell: ({ site, block, inSite }) => (
+              <Link to={site ? `/siteler/${site.id}` : `/binalar/${block!.id}`} className={`group flex items-center gap-3 ${inSite ? 'md:pl-7' : ''}`}>
+                {site ? <Warehouse className="size-4.5 shrink-0 text-primary" /> : <Building2 className="size-4.5 shrink-0 text-muted-foreground" />}
+                <span className="min-w-0"><span className="font-semibold underline-offset-4 group-hover:underline">{(site ?? block)!.name}</span>{site && <span className="block text-sm text-muted-foreground">Site, {site.blocks.length} blok</span>}{block && block.problemCount > 0 && <span className="block text-sm text-bad">{block.problemCount} sayaç okunamadı</span>}</span>
+              </Link>
+            ),
+          },
+          { header: 'Daire', numeric: true, cell: (r) => data(r).flatCount },
+          { header: 'İl / ilçe', className: 'whitespace-normal', cell: (r) => place(data(r)) },
+          { header: 'Okunma oranı', cell: (r) => <ReadRate read={data(r).readCount} total={data(r).meterCount} /> },
+          { header: 'Fatura günü', numeric: true, cell: (r) => r.block?.invoiceDay ?? '' },
+          { header: 'Okuma periyodu', cell: (r) => (r.block ? period(r.block.readingEveryDays) : '') },
+          ...(can('modems.view') ? [{ header: 'Modem', cell: (r: Row) => (r.block ? <ModemCell block={r.block} /> : r.site!.modemCount > 0 ? <span className="text-muted-foreground">{r.site!.modemsOnline} / {r.site!.modemCount} aktif</span> : '') }] : []),
+        ]}
+        actions={(r) => {
+          const x = data(r)
+          const path = r.site ? `sites/${x.id}` : `buildings/${x.id}`
+          return (
+            <Menu label={`${x.name} için işlemler`}>
+              <DropdownMenuItem onSelect={() => navigate(r.site ? `/siteler/${x.id}` : `/binalar/${x.id}`)}><Eye />Aç</DropdownMenuItem>
+              {can('readings.start') && x.modemCount > 0 && <DropdownMenuItem onSelect={() => start(path)}><RadioTower />{r.site ? 'Tüm blokları oku' : 'Sayaçları oku'}</DropdownMenuItem>}
+              {r.site && can('buildings.create') && <DropdownMenuItem onSelect={() => navigate(`/binalar/yeni?site=${x.id}`)}><Plus />Blok ekle</DropdownMenuItem>}
+              {can('buildings.update') && <DropdownMenuItem onSelect={() => navigate(r.site ? `/siteler/${x.id}/duzenle` : `/binalar/${x.id}/duzenle`)}><Pencil />Düzenle</DropdownMenuItem>}
+              {can('buildings.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Sil</DropdownMenuItem>}
+            </Menu>
+          )
+        }} />
+      {deleting?.site && <DeleteSiteDialog site={deleting.site} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
+      {deleting?.block && <DeleteBuildingDialog building={deleting.block} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
+    </>
   )
 }
 
 export function PropertiesPage() {
   const can = useCan()
-  const { data: cities } = useCities()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const term = useDebounced(search)
@@ -45,11 +99,9 @@ export function PropertiesPage() {
     queryKey: ['properties', term, page],
     queryFn: () => api<Paged<Property>>('GET', `properties?page=${page}&search=${encodeURIComponent(term)}`),
     placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
   })
-  const place = (p: Property) => {
-    const city = cities?.find((c) => c.id === p.cityId)
-    return [city?.districts.find((d) => d.id === p.districtId)?.name, city?.name].filter(Boolean).join(', ')
-  }
+  const rows = data?.items.flatMap((p): Row[] => (p.isSite ? [{ id: p.id, site: p }, ...p.blocks.map((block) => ({ id: block.id, block, inSite: true }))] : p.building ? [{ id: p.id, block: p.building }] : []))
   return (
     <>
       <PageHeader title="Binalar">
@@ -59,26 +111,8 @@ export function PropertiesPage() {
         </>}
       </PageHeader>
       <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Bina, site veya blok ara" />
-      <States error={error} loading={!data} empty={data?.items.length === 0 && (term ? 'Aramanıza uyan bina yok.' : 'Henüz bina yok. Tek bina için "Bina ekle", birden çok bloklu yerleşim için "Site ekle" ile başlayın.')}>
-        <ul className="divide-y overflow-hidden rounded-xl border">
-          {data?.items.map((p) => (
-            <li key={p.id}>
-              <Link to={p.isSite ? `/siteler/${p.id}` : `/binalar/${p.id}`} className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-muted">
-                <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${p.isSite ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground'}`}>{p.isSite ? <Warehouse className="size-5" /> : <Building2 className="size-5" />}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="text-base font-semibold">{p.name}</span>
-                  <span className="block text-sm text-muted-foreground">{p.isSite && <><span>Site, {p.blocks.length} blok</span>, </>}{counts(p)}<span className="block sm:inline sm:before:content-[',_']">{place(p)}</span></span>
-                </span>
-                {/* Sitede durum bloklarda görünür; tek binada kendi satırındadır. */}
-                {!p.isSite && <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2"><Problems count={p.problemCount} /><ModemState block={p} /></span>}
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </Link>
-              {p.blocks.length > 0 && <div className="divide-y border-t bg-muted/40 pl-8 sm:pl-14">{p.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>}
-            </li>
-          ))}
-        </ul>
-        <Pager total={data?.total} page={page} onPage={setPage} />
-      </States>
+      <PropertyTable rows={rows} error={error} total={data?.total} page={page} onPage={setPage}
+        empty={term ? 'Aramanıza uyan bina yok.' : 'Henüz bina yok. Tek bina için "Bina ekle", birden çok bloklu yerleşim için "Site ekle" ile başlayın.'} />
     </>
   )
 }
@@ -89,7 +123,6 @@ export function SitePage() {
   const can = useCan()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
-  const { busy, run } = useSubmit(['properties', 'package'])
   const read = useSubmit(['reading'])
   const { data: s, error } = useQuery({ queryKey: ['site', id], queryFn: () => api<Site>('GET', `sites/${id}`) })
   return (
@@ -108,14 +141,12 @@ export function SitePage() {
             <TabsList><TabsTrigger value="bloklar">Bloklar</TabsTrigger>{can('terms.view') && <TabsTrigger value="donemler">Dönemler</TabsTrigger>}</TabsList>
             <TabsContent value="bloklar">
               <States empty={s.blocks.length === 0 && 'Bu sitede henüz blok yok. "Blok ekle" ile ilk bloğu oluşturun.'}>
-                <div className="divide-y overflow-hidden rounded-xl border">{s.blocks.map((b) => <BlockRow key={b.id} block={b} />)}</div>
+                <PropertyTable rows={s.blocks.map((block) => ({ id: block.id, block }))} empty="" />
               </States>
             </TabsContent>
             <TabsContent value="donemler" className="grid gap-5"><OwnerTerms siteId={s.id} /></TabsContent>
           </Tabs>
-          <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} busy={busy} title="Site silinsin mi?" confirm="Siteyi sil"
-            description={<><strong>{s.name}</strong> ve {s.blocks.length} bloğu, daireleri ve sayaçlarıyla birlikte listeden ve okuma sisteminden çıkar. Geçmiş okumalar ve faturalar saklanır.</>}
-            onConfirm={() => run(() => api('DELETE', `sites/${id}`), () => navigate('/binalar'), 'Site silindi.')} />
+          {deleting && <DeleteSiteDialog site={s} onClose={() => setDeleting(false)} onDone={() => navigate('/binalar')} />}
         </>}
       </States>
     </>

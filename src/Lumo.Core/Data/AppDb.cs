@@ -75,7 +75,8 @@ public class AppDb(DbContextOptions<AppDb> options, AccessScope scope, TimeProvi
         b.Entity<Reseller>(e =>
         {
             e.Property(x => x.Name).UseCollation(Turkish);
-            e.HasIndex(x => x.Name).IsUnique().HasFilter("deleted_at is null");
+            // Onaysız başvuru ad tutmaz: aynı adı yazan yabancı ne gerçek firmayı engelleyebilir ne de adın kayıtlı olduğunu öğrenebilir.
+            e.HasIndex(x => x.Name).IsUnique().HasFilter("deleted_at is null and approved_at is not null");
             e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
             e.OwnsOne(x => x.Smtp);
             e.OwnsOne(x => x.Sms);

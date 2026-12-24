@@ -90,7 +90,7 @@ public sealed class Rig : WebApplicationFactory<Program>, IAsyncLifetime
         var tag = Guid.NewGuid().ToString("N")[..10];
         return new()
         {
-            ["name"] = name ?? $"Bayi {tag}", ["type"] = "main", ["accountType"] = "limitedCompany", ["isActive"] = true, ["cityId"] = 34,
+            ["name"] = name ?? $"Bayi {tag}", ["type"] = "main", ["accountType"] = "limitedCompany", ["isActive"] = true, ["cityId"] = 34, ["districtId"] = 1421,
             ["address"] = "Deneme Mah. 1", ["contactName"] = "Test Kişi", ["contactEmail"] = $"{tag}@bayi.test", ["contactPhone"] = "05320000000"
         };
     }

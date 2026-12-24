@@ -26,9 +26,10 @@ public static class ManagementEndpoints
         roles.MapDelete("/{id:guid}", async (Guid id, RoleService s, CancellationToken ct) => { await s.DeleteAsync(id, ct); return Results.NoContent(); }).Require(Permissions.RolesDelete);
 
         var resellers = api.MapGroup("/resellers");
-        resellers.MapGet("/", ([AsParameters] ListQuery q, int? cityId, ResellerService s, CancellationToken ct) => s.ListAsync(q.ToQuery(), cityId, ct)).Require(Permissions.ResellersView);
+        resellers.MapGet("/", ([AsParameters] ListQuery q, int? cityId, bool? pending, ResellerService s, CancellationToken ct) => s.ListAsync(q.ToQuery(), cityId, pending == true, ct)).Require(Permissions.ResellersView);
         resellers.MapGet("/{id:guid}", (Guid id, ResellerService s, CancellationToken ct) => s.GetAsync(id, ct)).Require(Permissions.ResellersView);
         resellers.MapPost("/", (SaveReseller r, ResellerService s, CancellationToken ct) => s.CreateAsync(r, ct)).Require(Permissions.ResellersCreate);
+        resellers.MapPost("/{id:guid}/approve", async (Guid id, ResellerService s, CancellationToken ct) => { await s.ApproveAsync(id, ct); return Results.NoContent(); }).Require(Permissions.ResellersCreate);
         resellers.MapPut("/{id:guid}", async (Guid id, SaveReseller r, ResellerService s, CancellationToken ct) => { await s.UpdateAsync(id, r, ct); return Results.NoContent(); }).Require(Permissions.ResellersUpdate);
         resellers.MapDelete("/{id:guid}", async (Guid id, ResellerService s, CancellationToken ct) => { await s.DeleteAsync(id, ct); return Results.NoContent(); }).Require(Permissions.ResellersDelete);
         resellers.MapGet("/{id:guid}/logo", (Guid id, ResellerService s, CancellationToken ct) => LogoAsync(id, s, ct)).Require(Permissions.ResellersView);

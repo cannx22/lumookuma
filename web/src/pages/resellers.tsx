@@ -1,22 +1,24 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, LogIn, MoreHorizontal, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, LogIn, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ActiveBadge, ConfirmDialog, CredentialsDialog, DataList, FormBar, PageHeader, SearchBox, Section } from '@/components/app/common'
+import { Menu } from '@/components/app/dialogs'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { accountTypes, api, resellerTypes, type Paged, type Reseller, type ResellerListItem } from '@/lib/api'
 import { PackageDialog } from './package'
-import { useCan, useCities, useDebounced, useSubmit, useSwitch } from '@/lib/hooks'
+import { formatDate, formatNumber, useCan, useCities, useDebounced, usePlace, useSubmit, useSwitch } from '@/lib/hooks'
 
 export function ResellersPage() {
   const can = useCan()
   const account = useSwitch()
   const navigate = useNavigate()
+  const place = usePlace()
   const { data: cities } = useCities()
   const [search, setSearch] = useState('')
   const [cityId, setCityId] = useState('')
@@ -24,7 +26,7 @@ export function ResellersPage() {
   const term = useDebounced(search)
   const [deleting, setDeleting] = useState<ResellerListItem | null>(null)
   const [packaging, setPackaging] = useState<ResellerListItem | null>(null)
-  const { busy, run } = useSubmit(['resellers'])
+  const { busy, run } = useSubmit(['resellers', 'report', 'overview', 'switch-targets'])
   const { data, error } = useQuery({
     queryKey: ['resellers', term, cityId, page],
     queryFn: () => api<Paged<ResellerListItem>>('GET', `resellers?page=${page}&search=${encodeURIComponent(term)}${cityId ? `&cityId=${cityId}` : ''}`),
@@ -33,37 +35,78 @@ export function ResellersPage() {
   return (
     <>
       <PageHeader title="Bayiler">{can('resellers.create') && <Button asChild><Link to="/bayiler/yeni"><Plus />Bayi ekle</Link></Button>}</PageHeader>
+      <PendingResellers />
       <div className="flex flex-col gap-3 sm:flex-row">
         <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Bayi, yetkili veya il ara" />
         <CityFilter value={cityId} onChange={(v) => { setCityId(v); setPage(1) }} cities={cities ?? []} />
       </div>
-      <DataList rows={data?.items} total={data?.total} page={page} onPage={setPage} error={error}
+      <DataList dense rows={data?.items} total={data?.total} page={page} onPage={setPage} error={error}
         empty={term || cityId ? 'Aramanıza uyan bayi yok.' : 'Henüz bayi yok. "Bayi ekle" ile ilk bayiyi oluşturun.'}
         columns={[
-          { header: 'Bayi', cell: (r) => <><div className="font-medium">{r.name}</div><div className="text-muted-foreground">{resellerTypes[r.type]}</div></> },
-          { header: 'İl', cell: (r) => cities?.find((c) => c.id === r.cityId)?.name ?? '' },
-          { header: 'Yetkili', cell: (r) => <><div>{r.contactName}</div><div className="text-muted-foreground">{r.contactPhone}</div></> },
-          { header: 'Kullanıcı', numeric: true, cell: (r) => r.userCount },
-          { header: 'Durum', cell: (r) => <ActiveBadge active={r.isActive} /> },
+          { header: 'Bayi', className: 'whitespace-normal', cell: (r) => <><div className="flex flex-wrap items-center gap-2 font-medium">{r.name}{!r.isActive && <ActiveBadge active={false} />}</div><div className="text-sm text-muted-foreground">{r.contactName}, {r.contactPhone}</div></> },
+          { header: 'Kayıt tarihi', cell: (r) => formatDate(r.createdAt) },
+          { header: 'Bina', numeric: true, cell: (r) => formatNumber(r.buildings) },
+          { header: 'Daire', numeric: true, cell: (r) => formatNumber(r.flats) },
+          { header: 'Modem', numeric: true, cell: (r) => formatNumber(r.modems) },
+          { header: 'İl / ilçe', className: 'whitespace-normal', cell: (r) => place(r) },
         ]}
         actions={(r) => (
           <div className="flex items-center justify-end gap-1">
-          {can('resellers.switch') && <Button size="sm" variant="outline" disabled={account.busy} aria-label={`${r.name} hesabına geç`} onClick={() => account.to(r.id)}><LogIn />Hesaba geç</Button>}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`${r.name} için işlemler`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {can('resellers.update') && <DropdownMenuItem onSelect={() => navigate(`/bayiler/${r.id}`)}><Pencil />Düzenle</DropdownMenuItem>}
-              {can('resellers.update') && <DropdownMenuItem onSelect={() => setPackaging(r)}><Package />Paket ve abonelik</DropdownMenuItem>}
-              {can('resellers.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Sil</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            {can('resellers.switch') && <Button size="sm" variant="outline" disabled={account.busy} aria-label={`${r.name} hesabına geç`} onClick={() => account.to(r.id)}><LogIn /><span className="max-sm:hidden">Bayi hesabına geç</span><span className="sm:hidden">Hesaba geç</span></Button>}
+            {(can('resellers.update') || can('resellers.delete')) && (
+              <Menu label={`${r.name} için işlemler`}>
+                {can('resellers.update') && <DropdownMenuItem onSelect={() => navigate(`/bayiler/${r.id}`)}><Pencil />Düzenle</DropdownMenuItem>}
+                {can('resellers.update') && <DropdownMenuItem onSelect={() => setPackaging(r)}><Package />Paket ve abonelik</DropdownMenuItem>}
+                {can('resellers.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Sil</DropdownMenuItem>}
+              </Menu>
+            )}
           </div>
         )} />
       {packaging && <PackageDialog reseller={packaging} onClose={() => setPackaging(null)} />}
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} busy={busy} title="Bayi silinsin mi?" confirm="Bayiyi sil"
-        description={<><strong>{deleting?.name}</strong> ve {deleting?.userCount} kullanıcısı bir daha giriş yapamaz.</>}
+        description={<><strong>{deleting?.name}</strong> hesabının kullanıcıları bir daha giriş yapamaz{deleting && deleting.modems > 0 && `, ${deleting.modems} modemi silinir`}.</>}
         onConfirm={() => run(() => api('DELETE', `resellers/${deleting!.id}`), () => setDeleting(null), 'Bayi silindi.')} />
     </>
+  )
+}
+
+/** Kendi hesabını açmış, onay bekleyen firmalar. Bekleyen yoksa görünmez. */
+function PendingResellers() {
+  const can = useCan()
+  const navigate = useNavigate()
+  const place = usePlace()
+  const [rejecting, setRejecting] = useState<ResellerListItem | null>(null)
+  const { busy, run } = useSubmit(['resellers', 'report', 'overview', 'switch-targets'])
+  const { data } = useQuery({ queryKey: ['resellers', 'pending'], queryFn: () => api<Paged<ResellerListItem>>('GET', 'resellers?pending=true&pageSize=100'), refetchInterval: 60_000 })
+  if (!data?.total) return null
+  return (
+    <section aria-labelledby="bekleyen" className="grid gap-3 rounded-xl bg-warn-soft p-4 sm:p-5">
+      <div><h2 id="bekleyen" className="text-lg font-semibold">{data.total} firma onay bekliyor</h2><p className="text-sm text-muted-foreground">Onaylayana kadar giriş yapamazlar.</p></div>
+      <ul className="divide-y rounded-lg border bg-card">
+        {data.items.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+            <div className="min-w-0 flex-1 basis-60">
+              <div className="font-medium">{r.name}</div>
+              <div className="text-sm text-muted-foreground">{r.address}, {place(r)}</div>
+            </div>
+            <div className="min-w-0 flex-1 basis-52 text-sm"><div>{r.contactName}, {r.contactPhone}</div><div className="break-words text-muted-foreground">{r.contactEmail}</div></div>
+            <div className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</div>
+            <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
+              {can('resellers.create') && <Button size="sm" variant="outline" disabled={busy} aria-label={`${r.name} başvurusunu onayla`} onClick={() => run(() => api('POST', `resellers/${r.id}/approve`), undefined, `${r.name} onaylandı, artık giriş yapabilir.`)}><Check />Onayla</Button>}
+              {(can('resellers.update') || can('resellers.delete')) && (
+                <Menu label={`${r.name} başvurusu için işlemler`}>
+                  {can('resellers.update') && <DropdownMenuItem onSelect={() => navigate(`/bayiler/${r.id}`)}><Pencil />Bilgileri düzelt</DropdownMenuItem>}
+                  {can('resellers.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setRejecting(r)}><Trash2 />Reddet</DropdownMenuItem>}
+                </Menu>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog open={!!rejecting} onClose={() => setRejecting(null)} busy={busy} title="Başvuru reddedilsin mi?" confirm="Başvuruyu reddet"
+        description={<><strong>{rejecting?.name}</strong> başvurusu listeden kalkar. Firmaya bildirim gitmez; isterse yeniden başvurabilir.</>}
+        onConfirm={() => run(() => api('DELETE', `resellers/${rejecting!.id}`), () => setRejecting(null), 'Başvuru reddedildi.')} />
+    </section>
   )
 }
 
@@ -87,7 +130,7 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
   const can = useCan()
   const { data: cities } = useCities()
   const { data: parents } = useQuery({ queryKey: ['resellers', 'all'], queryFn: () => api<Paged<ResellerListItem>>('GET', 'resellers?pageSize=200'), enabled: !own })
-  const { busy, errors, run } = useSubmit(['resellers', 'reseller', 'me'])
+  const { busy, errors, run } = useSubmit(['resellers', 'reseller', 'me', 'report', 'overview', 'switch-targets'])
   const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null)
   const [f, set] = useState({
     name: s(r?.name), type: r?.type ?? 'main', accountType: r?.accountType ?? 'limitedCompany', parentId: s(r?.parentId), isActive: r?.isActive ?? true,
@@ -136,7 +179,7 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
         </Section>
         <Section title="Adres ve belgeler">
           <SelectField label="İl" value={f.cityId} onChange={(cityId) => patch({ cityId, districtId: '' })} options={(cities ?? []).map((c) => ({ value: String(c.id), label: c.name }))} error={errors.cityId} disabled={readOnly} />
-          <SelectField label="İlçe" optional emptyLabel="Seçilmedi" value={f.districtId} onChange={(districtId) => patch({ districtId })} options={districts.map((d) => ({ value: String(d.id), label: d.name }))} disabled={!f.cityId || readOnly} error={errors.districtId} />
+          <SelectField label="İlçe" value={f.districtId} onChange={(districtId) => patch({ districtId })} options={districts.map((d) => ({ value: String(d.id), label: d.name }))} disabled={!f.cityId || readOnly} error={errors.districtId} />
           {text('address', 'Açık adres', undefined, { className: 'sm:col-span-2' })}
           {text('ministryDocumentNo', 'Bakanlık belge no', undefined, { optional: true })}
           {text('website', 'Web sitesi', undefined, { optional: true, placeholder: 'https://' })}
@@ -169,11 +212,11 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
 
 function LogoSection({ path, hasLogo, readOnly }: { path: string; hasLogo: boolean; readOnly: boolean }) {
   const input = useRef<HTMLInputElement>(null)
-  const { busy, run } = useSubmit(['reseller', 'resellers'])
+  const { busy, run } = useSubmit(['reseller', 'resellers', 'me'])
   const [version, setVersion] = useState(0)
   const done = () => setVersion((v) => v + 1)
   return (
-    <Section title="Logo" description="Faturalarda kullanılır. PNG veya JPEG, en fazla 1 MB.">
+    <Section title="Logo" description="Faturalarda ve bayinin menüsünde sol üstte görünür. PNG veya JPEG, en fazla 1 MB.">
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
         {hasLogo ? <img src={`/api/v1/${path}/logo?v=${version}`} alt="Bayi logosu" className="h-16 max-w-48 rounded-lg border object-contain p-1" /> : <span className="grid h-16 w-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">Logo yok</span>}
         {!readOnly && <>

@@ -44,6 +44,11 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Fatura satırları tek yerden (`InvoiceLines`) üretilir ve toplamları her zaman fatura toplamıdır; ekran, PDF ve fiş aynı satırları kullanır.
 - Excel aktarımı (`MeterSheetService`) önce ön izlenir; hata varsa hiçbir satır işlenmez. Eski tarihli dosya yeni okumayı ezmez.
 - Hesap geçişi (`/auth/resellers`, `/auth/switch-reseller`) yöneticinin kendi rolüyle denetlenir (`CurrentUser.CanSwitch`); bir bayinin kapsamında çalışmaz, yoksa o bayinin kayıtlarına başka bayinin adı yazılır.
+- **Hesap başvurusu:** firma `/hesap-olustur` ile kendi hesabını açar; `Reseller.ApprovedAt` boş olduğu sürece kimse giremez, bayi listesinde, geçiş listesinde ve raporlarda görünmez. Başvuru ad çakışmasını söylemez, onayda denetlenir. Bayide il, ilçe, açık adres, yetkili, telefon ve e-posta zorunludur.
+- **Bir binanın tek modemi olur** (`ModemService.ApplyAsync`, bina satırı kilitli). Kural öncesinden iki modemli binalar okunmaya devam eder. Yönetici (bayi hesabına geçmeden) modemi yalnız silebilir.
+- Okuma, tür veya seçili sayaçlarla sınırlanabilir (`MeterSelection`). Seçilenler bekleyenlerin önüne geçer; süren bina okuması kaybolmaz.
+- Okuma oranı her ekranda aynıdır: bu dönem okunmuş ve son denemesi başarısız olmayan sayaç / tüm sayaçlar.
+- Bayi hesabında menüde, sekme başlığında ve belgelerde ürün adı değil bayinin adı ve logosu görünür. `Lumo.Documents` ürün adını yazmaz.
 - Arayüzde "9.000" dokuz bindir (`parseNumber`).
 - İzleme ve raporlar (`MonitorService`) salt okunurdur; raporlar yalnız onaylı dönemleri toplar. Bayiye sistem yöneticisinin adı gösterilmez.
 - Gizli değerler git'e girmez. Eski `docs` JSON'larında isim/telefon alanları vardır; test verisi olacaksa önce anonimleştir.
@@ -54,8 +59,8 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Dönem mantığı eski projedeki gibi: yaz, kış, devir. "Yan dönem" ayrı bir özellik değildir.
 - Eski sistemdeki "protokol 1" (M-Bus) sayaçlar hiçbir zaman modemden okunmuyordu; yeni sistemde "Elle" okunan sayaçtır. Yalnızca "protokol 2" modemle okunur.
 - Eski veri taşınmaz. İl/ilçe gömülüdür. Aylık bölge oranları (RegionRates) eski depoda boştu; yerine alt ısıl değer ve fiyatlar binada ve dönem ekranında elle girilir, son kullanılan değer önerilir.
-- Üst bayi alt bayinin verisini göremez; bayi ekleme ve hesaba geçme yalnızca sistem yöneticisindedir.
-- Modemi bayi kendi kaydeder, yönetici hepsini görür. IMEI sistem genelinde benzersiz, 15 hane + Luhn kontrollü.
+- Üst bayi alt bayinin verisini göremez; bayi ekleme, başvuru onaylama ve hesaba geçme yalnızca sistem yöneticisindedir.
+- Modemi bayi kendi kaydeder, yönetici hepsini görür ve silebilir. IMEI sistem genelinde benzersiz, 15 hane + Luhn kontrollü.
 - "Sayaç no düzeltme" ile "sayaç değişimi" ayrı işlemlerdir; değişimde eski ve yeni sayacın tüketimi toplanır.
 - Site döneminde gaz tutarı bina başına, tek ekrandan girilir; ya tüm binaların dönemi oluşur ya hiçbiri.
 
@@ -79,7 +84,7 @@ Bilinen ve **korunan** eski davranışlar (değiştirmek için onay gerekir):
 Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 
 ## Arayüz dili
-Beyaz yüzey, açık gri menü, tek ana renk (kobalt). Renkler `index.css` değişkenlerinden gelir; sayfada sabit renk (`amber-100` gibi) kullanılmaz. Ortak parçalar `components/app/common.tsx` içindedir: `Status` (durum), `Facts` (özet sayılar), `MeterMark` (ısı turuncu, sıcak su gül, soğuk su mavi), `Register` (ondalık kırmızı), `More` (nadiren değişen ayarlar), `FormBar` (altta sabit kaydet). Bir ekranda tek dolu düğme olur; silme işlemleri "⋯" menüsündedir. Bina modemi binanın sayfasından seçilir (`ModemSummary`). Ctrl+K hızlı aramadır.
+Beyaz yüzey, açık gri menü, tek ana renk (kobalt). Renkler `index.css` değişkenlerinden gelir; sayfada sabit renk (`amber-100` gibi) kullanılmaz. Ortak parçalar `components/app/common.tsx` içindedir: `Status` (durum), `Facts` (özet sayılar), `MeterMark` (ısı turuncu, sıcak su gül, soğuk su mavi), `Register` (ondalık kırmızı), `More` (nadiren değişen ayarlar), `FormBar` (altta sabit kaydet). Bir ekranda tek dolu düğme olur; silme işlemleri "⋯" menüsündedir. Bina modemi binanın sayfasından seçilir (`BuildingModem`). Ctrl+K hızlı aramadır.
 
 ## Aşamalar
 - [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon

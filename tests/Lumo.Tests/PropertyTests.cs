@@ -29,7 +29,12 @@ public class PropertyTests(Rig rig) : IClassFixture<Rig>
         var site = await c.IdAsync("sites", new() { ["name"] = "Işık Sitesi", ["cityId"] = 34 });
         await c.IdAsync("buildings", PropertyBodies.Building("B Blok", site, 2, 3));
         await c.IdAsync("buildings", PropertyBodies.Building("A Blok", site));
-        await c.IdAsync("buildings", PropertyBodies.Building("Çınar Apartmanı"));
+        var single = await c.IdAsync("buildings", PropertyBodies.Building("Çınar Apartmanı", null, 1, 1));
+        var flat = (await c.GetAsync($"buildings/{single}/flats"))[0]!["id"];
+        await c.IdAsync($"flats/{flat}/meters", PropertyBodies.Meter("1", "hotWater", 5));
+        await c.IdAsync($"flats/{flat}/meters", PropertyBodies.Meter("2"));
+        var info = (await c.GetAsync("properties?search=cinar"))["items"]![0]!["building"]!;
+        Assert.Equal((34, 2, 1, 1), (info["cityId"]!.GetValue<int>(), info["meterCount"]!.GetValue<int>(), info["readCount"]!.GetValue<int>(), info["invoiceDay"]!.GetValue<int>()));
 
         var list = await c.GetAsync("properties");
         Assert.Equal(2, list["total"]!.GetValue<int>());

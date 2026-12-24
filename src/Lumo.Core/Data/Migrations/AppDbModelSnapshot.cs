@@ -1223,6 +1223,10 @@ namespace Lumo.Core.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("address");
 
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
                     b.Property<int>("CityId")
                         .HasColumnType("integer")
                         .HasColumnName("city_id");
@@ -1266,6 +1270,10 @@ namespace Lumo.Core.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("logo_content_type");
 
+                    b.Property<DateTime?>("LogoUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("logo_updated_at");
+
                     b.Property<string>("MinistryDocumentNo")
                         .HasColumnType("text")
                         .HasColumnName("ministry_document_no");
@@ -1299,7 +1307,7 @@ namespace Lumo.Core.Data.Migrations
                     b.HasIndex("Name")
                         .IsUnique()
                         .HasDatabaseName("ix_resellers_name")
-                        .HasFilter("deleted_at is null");
+                        .HasFilter("deleted_at is null and approved_at is not null");
 
                     b.HasIndex("ParentId")
                         .HasDatabaseName("ix_resellers_parent_id");

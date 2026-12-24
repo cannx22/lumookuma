@@ -73,7 +73,7 @@ test('site, blok, bina, daire ve sayaç baştan sona yönetilir', async ({ page,
   await expect(page.getByRole('heading', { name: 'Çınar Apartmanı' })).toBeVisible()
   await api(page, 'POST', 'buildings', { name: 'Üçüncü', cityId: 34, lowerCalorificValue: 8250, waterTemperature: 50, invoiceDay: 1 })
   await menu(page, 'Binalar', isMobile)
-  await expect(page.getByText('Site, 1 blok')).toBeVisible()
+  await expect(page.getByText('Site, 1 blok').filter({ visible: true })).toBeVisible()
   await shot('14-binalar')
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await page.getByRole('link', { name: 'Bina ekle' }).click()

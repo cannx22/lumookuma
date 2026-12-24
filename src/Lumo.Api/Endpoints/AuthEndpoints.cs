@@ -1,6 +1,7 @@
 using Lumo.Api.Auth;
 using Lumo.Core.Identity;
 using Lumo.Core.Locations;
+using Lumo.Core.Resellers;
 
 namespace Lumo.Api.Endpoints;
 
@@ -37,6 +38,12 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).AllowAnonymous().RequireRateLimiting("auth");
 
+        g.MapPost("/sign-up", async (SignUp r, ResellerService s, CancellationToken ct) =>
+        {
+            await s.SignUpAsync(r, ct);
+            return Results.NoContent();
+        }).AllowAnonymous().RequireRateLimiting("auth");
+
         g.MapPost("/logout", async (AuthService auth, HttpContext ctx, CancellationToken ct) =>
         {
             await auth.LogoutAsync(ct);
@@ -45,7 +52,14 @@ public static class AuthEndpoints
         }).AnyUser(true);
         g.MapGet("/me", (CurrentUser u) => new
         {
-            id = u.UserId, u.FullName, u.Email, u.Kind, u.MustChangePassword, u.ResellerId, u.ResellerName, u.IsActing, u.CanSwitch, permissions = u.Permissions.Order()
+            id = u.UserId, u.FullName, u.Email, u.Kind, u.MustChangePassword, u.ResellerId, u.ResellerName, u.LogoVersion, u.IsActing, u.CanSwitch, permissions = u.Permissions.Order()
+        }).AnyUser(true);
+        // Menüdeki logo: bayinin bütün kullanıcıları görür. Adres logo değişince değiştiği için önbellekte kalabilir.
+        g.MapGet("/logo", async (ResellerService s, HttpContext ctx, CancellationToken ct) =>
+        {
+            var (data, type) = await s.GetLogoAsync(null, ct);
+            ctx.Response.Headers.CacheControl = "private, max-age=86400";
+            return Results.File(data, type);
         }).AnyUser(true);
         g.MapPost("/change-password", async (ChangePasswordRequest r, AuthService auth, CancellationToken ct) =>
         {
@@ -69,6 +83,6 @@ public static class AuthEndpoints
         {
             ctx.Response.Headers.CacheControl = "private, max-age=86400";
             return Turkiye.Cities;
-        }).AnyUser();
+        }).AllowAnonymous();
     }
 }

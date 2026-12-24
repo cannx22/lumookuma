@@ -45,7 +45,7 @@ test('bayi, rol ve kullanıcı baştan sona yönetilir', async ({ page, browser,
   await expect(page.getByText('hesabını görüntülüyorsunuz.')).toBeVisible()
   await shot('05-gecis')
   // Yöneticiye dönmeden doğrudan başka bayiye geçiş
-  const other = await api(page, 'DELETE', 'auth/switch-reseller').then(() => api(page, 'POST', 'resellers', { name: `İkinci Bayi ${tag}`, type: 'main', accountType: 'limitedCompany', isActive: true, cityId: 6, address: 'Deneme', contactName: 'Ali Can', contactEmail: `iki-${email}`, contactPhone: '05320000000' }))
+  const other = await api(page, 'DELETE', 'auth/switch-reseller').then(() => api(page, 'POST', 'resellers', { name: `İkinci Bayi ${tag}`, type: 'main', accountType: 'limitedCompany', isActive: true, cityId: 6, districtId: 1872, address: 'Deneme', contactName: 'Ali Can', contactEmail: `iki-${email}`, contactPhone: '05320000000' }))
   await api(page, 'POST', 'auth/switch-reseller', { resellerId: other.id })
   await page.reload()
   await expect(page.getByRole('heading', { name: `İkinci Bayi ${tag}` })).toBeVisible()

@@ -50,6 +50,19 @@ export function Logo() {
   )
 }
 
+/** Bayi hesabında ürünün değil bayinin adı ve logosu görünür. */
+function Brand({ me }: { me: Me }) {
+  if (!me.resellerName) return <Logo />
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      {me.logoVersion
+        ? <img src={`/api/v1/auth/logo?r=${me.resellerId}&v=${me.logoVersion}`} alt="" className="h-10 max-w-24 shrink-0 object-contain" />
+        : <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">{me.resellerName.trim().charAt(0).toLocaleUpperCase('tr')}</span>}
+      <span className="line-clamp-2 min-w-0 text-[1.0625rem] leading-tight font-semibold tracking-tight break-words text-foreground" title={me.resellerName}>{me.resellerName}</span>
+    </span>
+  )
+}
+
 function Nav({ me }: { me: Me }) {
   const { setOpenMobile } = useSidebar()
   const { pathname } = useLocation()
@@ -124,6 +137,7 @@ export function Layout({ me }: { me: Me }) {
   const reset = useReset()
   const account = useSwitch()
   const [open, setOpen] = useState<'search' | 'account' | null>(null)
+  useEffect(() => { document.title = me.resellerName ?? 'Lumo Okuma' }, [me.resellerName])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -139,14 +153,14 @@ export function Layout({ me }: { me: Me }) {
     <SidebarProvider className="bg-sidebar">
       <Sidebar className="border-r-0! *:data-[slot=sidebar-inner]:bg-sidebar">
         <SidebarHeader className="gap-3 p-3 pt-5">
-          <div className="px-2 pb-1"><Logo /></div>
+          <div className="px-2 pb-1"><Brand me={me} /></div>
           {me.canSwitch && (
             <button type="button" onClick={() => setOpen('account')} aria-label="Hesap değiştir"
               className="flex min-h-12 w-full items-center gap-2.5 rounded-lg border bg-card px-3 py-1.5 text-left shadow-xs outline-none hover:border-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50">
               {me.isActing ? <Store className="size-4 shrink-0 text-primary" /> : <ShieldCheck className="size-4 shrink-0 text-primary" />}
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-sm font-semibold text-foreground">{me.isActing ? me.resellerName : 'Yönetici hesabı'}</span>
-                <span className="block truncate text-xs text-muted-foreground">{me.isActing ? 'Hesap değiştir' : 'Bayi hesabına geç'}</span>
+                <span className="block truncate text-sm font-semibold text-foreground">{me.isActing ? 'Hesap değiştir' : 'Yönetici hesabı'}</span>
+                <span className="block truncate text-xs text-muted-foreground">{me.isActing ? 'Yönetici olarak girdiniz' : 'Bayi hesabına geç'}</span>
               </span>
               <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
             </button>
@@ -163,7 +177,7 @@ export function Layout({ me }: { me: Me }) {
               <button className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50">
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block truncate text-sm font-semibold text-foreground">{me.fullName}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{me.canSwitch || !me.resellerName ? 'Sistem yöneticisi' : me.resellerName}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{me.kind === 'admin' ? 'Sistem yöneticisi' : me.email}</span>
                 </span>
                 <ChevronsUpDown className="size-4 text-muted-foreground" />
               </button>
@@ -186,10 +200,10 @@ export function Layout({ me }: { me: Me }) {
           {me.resellerId && <SubscriptionBanner />}
         </div>
         <header className="sticky top-0 z-20 flex items-center gap-1 border-b bg-background/95 px-2 py-1.5 backdrop-blur md:hidden">
-          <SidebarTrigger aria-label="Menü" className="size-11" /><Logo />
-          <Button variant="ghost" size="icon" aria-label="Hızlı arama" className="ml-auto size-11" onClick={() => setOpen('search')}><Search /></Button>
+          <SidebarTrigger aria-label="Menü" className="size-11 shrink-0" /><Brand me={me} />
+          <Button variant="ghost" size="icon" aria-label="Hızlı arama" className="ml-auto size-11 shrink-0" onClick={() => setOpen('search')}><Search /></Button>
         </header>
-        <div className="mx-auto grid w-full max-w-6xl content-start gap-6 p-4 pb-12 sm:p-8 sm:pb-16"><Outlet /></div>
+        <div className="mx-auto grid w-full max-w-7xl content-start gap-6 p-4 pb-12 sm:p-8 sm:pb-16"><Outlet /></div>
       </SidebarInset>
       {open === 'search' && <QuickFinder me={me} onClose={() => setOpen(null)} />}
       {open === 'account' && <AccountFinder me={me} onClose={() => setOpen(null)} />}

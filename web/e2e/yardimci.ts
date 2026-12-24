@@ -33,7 +33,7 @@ export async function api(page: Page, method: string, path: string, data?: unkno
 export async function newReseller(page: Page, tag: string, pack: object = {}) {
   const email = `${tag}@bayi.test`
   await api(page, 'POST', 'auth/login', { email: adminEmail, password })
-  const r = await api(page, 'POST', 'resellers', { name: `Bayi ${tag}`, type: 'main', accountType: 'limitedCompany', isActive: true, cityId: 34, address: 'Deneme Mah. 1', contactName: 'Işık Şen', contactEmail: email, contactPhone: '05320000000' })
+  const r = await api(page, 'POST', 'resellers', { name: `Bayi ${tag}`, type: 'main', accountType: 'limitedCompany', isActive: true, cityId: 34, districtId: 1421, address: 'Deneme Mah. 1', contactName: 'Işık Şen', contactEmail: email, contactPhone: '05320000000' })
   await api(page, 'PUT', `resellers/${r.id}/package`, pack)
   await api(page, 'POST', 'auth/logout')
   await api(page, 'POST', 'auth/login', { email, password: r.temporaryPassword })
