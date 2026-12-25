@@ -354,7 +354,7 @@ export type ResellerReport = { id: string; name: string; cityId: number; buildin
 
 export const problemKinds = { defective: 'Okunamadı', warning: 'Uyarı var', unread: 'Bu dönem okunmadı' } as const
 export const eventKinds: Record<string, string> = {
-  modemActivated: 'Modem aktif oldu', modemConnected: 'Modem bağlandı', modemDisconnected: 'Modem bağlantısı koptu', modemMoved: 'Modem taşındı',
+  modemActivated: 'Modem aktif oldu', modemConnected: 'Modem bağlandı', modemDisconnected: 'Modem bağlantısı koptu', modemMoved: 'Modemin binası değişti',
   meterFailed: 'Sayaç okunamadı', meterWarning: 'Sayaç uyarısı', readingStarted: 'Okuma başladı', readingCancelled: 'Okuma durduruldu',
 }
 export const auditActions: Record<string, string> = {

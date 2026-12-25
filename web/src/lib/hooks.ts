@@ -34,7 +34,7 @@ export function usePlace() {
   }
 }
 
-export const useBuildings = (enabled = true) => useQuery({ enabled, queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null }[]>('GET', 'buildings') })
+export const useBuildings = (enabled = true) => useQuery({ enabled, queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null; hasModem: boolean }[]>('GET', 'buildings') })
 
 export function useDebounced<T>(value: T, ms = 300) {
   const [v, set] = useState(value)

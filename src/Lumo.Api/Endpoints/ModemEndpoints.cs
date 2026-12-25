@@ -9,8 +9,8 @@ public static class ModemEndpoints
     public static void MapModems(this RouteGroupBuilder api)
     {
         var modems = api.MapGroup("/modems");
-        modems.MapGet("/", ([AsParameters] ListQuery q, Guid? buildingId, string? state, ModemService s, CancellationToken ct) =>
-            s.ListAsync(q.ToQuery(), buildingId, Enum.TryParse<ModemState>(state, true, out var x) ? x : null, ct)).Require(Permissions.ModemsView);
+        modems.MapGet("/", ([AsParameters] ListQuery q, Guid? buildingId, bool? free, string? state, ModemService s, CancellationToken ct) =>
+            s.ListAsync(q.ToQuery(), buildingId, free == true, Enum.TryParse<ModemState>(state, true, out var x) ? x : null, ct)).Require(Permissions.ModemsView);
         modems.MapGet("/summary", (ModemService s, CancellationToken ct) => s.SummaryAsync(ct)).Require(Permissions.ModemsView);
         modems.MapGet("/unknown", (ModemService s, CancellationToken ct) => s.UnknownAsync(ct)).Require(Permissions.ModemsUnknown);
         modems.MapPost("/", async (SaveModem r, ModemService s, CancellationToken ct) => new { id = await s.CreateAsync(r, ct) }).Require(Permissions.ModemsManage);

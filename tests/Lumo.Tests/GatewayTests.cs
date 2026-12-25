@@ -170,7 +170,7 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
     }
 
     [Fact]
-    public async Task Modem_tasininca_eski_binayla_bagi_kalmaz_yeni_binada_okur()
+    public async Task Modem_baska_binaya_dogrudan_gecemez_ayrilinca_eski_binayla_bagi_kalmaz()
     {
         var c = (await rig.ResellerAsync()).Client;
         var (a, inA) = await BuildingAsync(c, "Eski", "12000001", "12000002");
@@ -180,8 +180,16 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
         var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var modem = await ConnectAsync(imei, M("12000001", 10), M("12000002", 20), M("12000003", 30));
         modem.BeforeRespond = n => n == "12000002" ? gate.Task : Task.FromResult(true);
-        // 1. sayaç okundu, 2. sayacın okuması tam ortasındayken modem taşınıyor.
+        // 1. sayaç okundu, 2. sayacın okuması tam ortasındayken modem ayrılıp yeni binaya bağlanıyor.
         await UntilAsync(() => Task.FromResult(modem.Asked.Contains("12000002")), "ikinci sayaç istenmedi");
+        Assert.Equal(0, (await c.GetAsync("modems?free=true"))["total"]!.GetValue<int>());
+        Assert.Equal("modem_in_use", (await c.FailsAsync(HttpStatusCode.Conflict, "PUT", $"modems/{id}", ModemBody(imei, b)))["code"]!.GetValue<string>());
+        // Reddedilen istek süren okumayı bozmaz.
+        Assert.Equal(a, (await ModemAsync(c, imei))["buildingId"]!.GetValue<Guid>());
+        Assert.True((await c.GetAsync($"buildings/{a}/reading"))["open"]!.GetValue<int>() > 0);
+        Assert.Equal([a], (await c.GetAsync("buildings")).AsArray().Where(x => x!["hasModem"]!.GetValue<bool>()).Select(x => x!["id"]!.GetValue<Guid>()));
+        await c.PutAsync($"modems/{id}", ModemBody(imei, null));
+        Assert.Equal(1, (await c.GetAsync("modems?free=true"))["total"]!.GetValue<int>());
         await c.PutAsync($"modems/{id}", ModemBody(imei, b));
         gate.SetResult(true);
         var p = await DoneAsync(c, b);
@@ -196,6 +204,21 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
         await c.PostAsync($"buildings/{b}/reading", new { });
         await DoneAsync(c, b);
         Assert.Equal(["12000003"], modem.Asked);
+    }
+
+    [Fact]
+    public async Task Ayni_modem_ayni_anda_iki_binaya_baglanamaz()
+    {
+        var c = (await rig.ResellerAsync()).Client;
+        var buildings = new List<Guid>();
+        foreach (var i in Enumerable.Range(1, 4)) buildings.Add((await BuildingAsync(c, $"Bina {i}", $"1210000{i}")).Item1);
+        var imei = NewImei();
+        var id = await c.IdAsync("modems", ModemBody(imei, null));
+        var codes = await Task.WhenAll(buildings.Select(async b => (await c.SendAsync("PUT", $"modems/{id}", ModemBody(imei, b))).StatusCode));
+        Assert.Equal((1, 3), (codes.Count(x => x == HttpStatusCode.NoContent), codes.Count(x => x == HttpStatusCode.Conflict)));
+        // Okuma yalnız modemin bağlandığı binada başlar.
+        var winner = (await ModemAsync(c, imei))["buildingId"]!.GetValue<Guid>();
+        Assert.Equal([winner], await Db(db => db.ReadingBatches.Where(x => buildings.Contains(x.BuildingId)).Select(x => x.BuildingId).ToListAsync()));
     }
 
     [Fact]

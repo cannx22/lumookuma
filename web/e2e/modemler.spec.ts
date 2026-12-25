@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { adminEmail, api, choose, login, menu, newReseller, overflow, password, shots, watchErrors } from './yardimci'
+import { adminEmail, api, login, menu, newReseller, overflow, password, shots, watchErrors } from './yardimci'
 
 /** Kontrol haneli deneme IMEI'si. */
 function makeImei() {
@@ -16,7 +16,7 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
   await newReseller(page, `m${info.project.name}${Date.now()}`)
   const make = async (name: string) => (await api(page, 'POST', 'buildings', { name, cityId: 34, lowerCalorificValue: 8250, waterTemperature: 50, invoiceDay: 1, floors: 1, flatsPerFloor: 3, flatArea: 90 })).id as string
   const a = await make('Lale Apartmanı')
-  await make('Gül Apartmanı')
+  const b = await make('Gül Apartmanı')
   const flats = await api(page, 'GET', `buildings/${a}/flats`)
   for (const [i, number] of ['21000001', '21000002', '21000003'].entries()) await api(page, 'POST', `flats/${flats[i].id}/meters`, { number, type: 'calorimeter', method: 'modem' })
 
@@ -40,7 +40,7 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: 'Binaya bağla' })).toBeDisabled()
   await dialog.getByText(imei).click()
-  await expect(dialog.getByText('Boşta')).toBeVisible()
+  await expect(dialog.getByRole('radio')).toBeChecked()
   await page.screenshot({ path: `${shots}/${info.project.name}-20b-modem-sec.png`, animations: 'disabled' })
   await dialog.getByRole('button', { name: 'Binaya bağla' }).click()
   await expect(page.getByRole('region', { name: 'Binanın modemi' }).getByText(imei)).toBeVisible()
@@ -78,14 +78,33 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
     await expect(page.getByText(imei).filter({ visible: true })).toBeVisible()
     await shot('22d-binalar')
 
-    // Taşıma
+    // Bir binaya bağlı modem başka binada seçilemez, düzenlemede de binası değişmez.
+    await page.goto(`/binalar/${b}`)
+    await page.getByRole('button', { name: 'Modem seç' }).click()
+    await page.getByRole('tab', { name: 'Boştaki modemler' }).click()
+    await expect(page.getByText(/Boşta modem yok/)).toBeVisible()
+    await expect(page.getByRole('dialog').getByText(imei)).toHaveCount(0)
+    await page.screenshot({ path: `${shots}/${info.project.name}-22e-bosta-yok.png`, animations: 'disabled' })
+    await page.keyboard.press('Escape')
     await menu(page, 'Modemler', isMobile)
-    await page.getByRole('button', { name: `${imei} için işlemler` }).filter({ visible: true }).click()
-    await page.getByRole('menuitem', { name: 'Düzenle veya taşı' }).click()
-    await choose(page, 'Bina', 'Gül Apartmanı')
-    await expect(page.getByText(/artık bu modemden okunmaz/)).toBeVisible()
-    await shot('23-modem-tasi')
-    await page.getByRole('button', { name: 'Kaydet' }).click()
+    const actions = page.getByRole('button', { name: `${imei} için işlemler` }).filter({ visible: true })
+    await actions.click()
+    await page.getByRole('menuitem', { name: 'Düzenle' }).click()
+    await expect(page.getByText(/önce "⋯" menüsünden binadan ayırın/)).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0)
+    await shot('23-modem-duzenle')
+    await page.getByRole('button', { name: 'Vazgeç' }).click()
+
+    // Ayrılınca boşa çıkar ve yeni binada seçilebilir.
+    await actions.click()
+    await page.getByRole('menuitem', { name: 'Binadan ayır' }).click()
+    await expect(page.getByText('Boşta', { exact: true }).filter({ visible: true })).toBeVisible()
+    await page.goto(`/binalar/${b}`)
+    await page.getByRole('button', { name: 'Modem seç' }).click()
+    await page.getByRole('dialog').getByText(imei).click()
+    await page.getByRole('button', { name: 'Binaya bağla' }).click()
+    await expect(page.getByRole('region', { name: 'Binanın modemi' }).getByText(imei)).toBeVisible()
+    await menu(page, 'Modemler', isMobile)
     await expect(page.getByRole('link', { name: 'Gül Apartmanı' }).filter({ visible: true })).toBeVisible()
     await expect(page.getByText('Aktif', { exact: true }).filter({ visible: true })).toBeVisible()
     await shot('24-modemler')
@@ -102,7 +121,7 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
     await admin.screenshot({ path: `${shots}/${info.project.name}-25a-yonetici-modemler.png`, fullPage: true, animations: 'disabled' })
     expect(await overflow(admin)).toBeLessThanOrEqual(0)
     await admin.getByRole('button', { name: `${imei} için işlemler` }).click()
-    await expect(admin.getByRole('menuitem', { name: 'Düzenle veya taşı' })).toHaveCount(0)
+    await expect(admin.getByRole('menuitem', { name: 'Düzenle' })).toHaveCount(0)
     await admin.getByRole('menuitem', { name: 'Sil' }).click()
     await admin.getByRole('button', { name: 'Modemi sil' }).click()
     await expect(admin.getByText('Aramanıza uyan modem yok.')).toBeVisible()

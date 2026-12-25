@@ -17,10 +17,10 @@ public sealed record StartReading(Guid? MeterId, MeterType? Type, List<Guid>? Me
 
 public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue queue, TimeProvider clock)
 {
-    public async Task<Page<ModemDto>> ListAsync(PageQuery q, Guid? buildingId, ModemState? state, CancellationToken ct)
+    public async Task<Page<ModemDto>> ListAsync(PageQuery q, Guid? buildingId, bool onlyFree, ModemState? state, CancellationToken ct)
     {
         var since = clock.GetUtcNow().UtcDateTime - Modem.OnlineFor;
-        var query = db.Modems.Where(x => buildingId == null || x.BuildingId == buildingId);
+        var query = db.Modems.Where(x => (buildingId == null || x.BuildingId == buildingId) && (!onlyFree || x.BuildingId == null));
         if (q.Term.Length > 0) query = query.Where(x => x.SearchText.Contains(q.Term) || x.Building!.SearchText.Contains(q.Term) || x.Building.Site!.SearchText.Contains(q.Term));
         query = state switch
         {
@@ -151,11 +151,19 @@ public sealed class ModemService(AppDb db, CurrentUser current, ReadingQueue que
         if (input.BuildingId is { } b && !await db.Buildings.AnyAsync(x => x.Id == b, ct)) throw AppException.NotFound("Bina");
         if (input.BuildingId is { } target && target != m.BuildingId)
         {
+            // Binaya bağlı modem doğrudan başka binaya geçemez; önce binadan ayrılıp boşa çıkar.
+            if (m.BuildingId is { } attached) throw await InUseAsync(attached, ct);
             // Bir binanın tek modemi olur. Bina satırı kilitlenir: aynı anda iki modem bağlanamaz.
             await db.Database.ExecuteSqlAsync($"select 1 from buildings where id = {target} for update", ct);
             if (await db.Modems.Where(x => x.BuildingId == target && x.Id != m.Id).Select(x => x.Imei).FirstOrDefaultAsync(ct) is { } other)
                 throw AppException.Conflict("building_has_modem", $"Bu binada zaten bir modem var ({other}). Önce onu binadan ayırın.");
+            // Modem satırı da kilitlenir: aynı modem aynı anda iki binaya bağlanamaz.
+            await db.Database.ExecuteSqlAsync($"select 1 from modems where id = {m.Id} for update", ct);
+            if (await db.Modems.Where(x => x.Id == m.Id).Select(x => x.BuildingId).FirstOrDefaultAsync(ct) is { } taken) throw await InUseAsync(taken, ct);
         }
         m.BuildingId = input.BuildingId;
     }
+
+    private async Task<AppException> InUseAsync(Guid buildingId, CancellationToken ct) =>
+        AppException.Conflict("modem_in_use", $"Bu modem {await db.Buildings.Where(x => x.Id == buildingId).Select(x => x.Name).FirstOrDefaultAsync(ct)} binasına bağlı. Önce o binadan ayırın.");
 }

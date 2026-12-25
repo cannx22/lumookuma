@@ -45,7 +45,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Excel aktarımı (`MeterSheetService`) önce ön izlenir; hata varsa hiçbir satır işlenmez. Eski tarihli dosya yeni okumayı ezmez.
 - Hesap geçişi (`/auth/resellers`, `/auth/switch-reseller`) yöneticinin kendi rolüyle denetlenir (`CurrentUser.CanSwitch`); bir bayinin kapsamında çalışmaz, yoksa o bayinin kayıtlarına başka bayinin adı yazılır.
 - **Hesap başvurusu:** firma `/hesap-olustur` ile kendi hesabını açar; `Reseller.ApprovedAt` boş olduğu sürece kimse giremez, bayi listesinde, geçiş listesinde ve raporlarda görünmez. Başvuru ad çakışmasını söylemez, onayda denetlenir. Bayide il, ilçe, açık adres, yetkili, telefon ve e-posta zorunludur.
-- **Bir binanın tek modemi olur** (`ModemService.ApplyAsync`, bina satırı kilitli). Kural öncesinden iki modemli binalar okunmaya devam eder. Yönetici (bayi hesabına geçmeden) modemi yalnız silebilir.
+- **Bir binanın tek modemi olur** (`ModemService.ApplyAsync`, bina satırı kilitli). **Bir binaya bağlı modem başka binaya bağlanamaz** (`modem_in_use`) ve seçim listelerinde görünmez (`modems?free=true`, `hasModem`); önce "Binadan ayır" ile boşa çıkarılır. Kural öncesinden iki modemli binalar okunmaya devam eder. Yönetici (bayi hesabına geçmeden) modemi yalnız silebilir.
 - Okuma, tür veya seçili sayaçlarla sınırlanabilir (`MeterSelection`). Seçilenler bekleyenlerin önüne geçer; süren bina okuması kaybolmaz.
 - Okuma oranı her ekranda aynıdır: bu dönem okunmuş ve son denemesi başarısız olmayan sayaç / tüm sayaçlar.
 - Bayi hesabında menüde, sekme başlığında ve belgelerde ürün adı değil bayinin adı ve logosu görünür. `Lumo.Documents` ürün adını yazmaz.

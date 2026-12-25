@@ -24,8 +24,8 @@ function useModems(query: string, enabled = true) {
   return useQuery({ enabled, queryKey: ['modems', query], queryFn: () => api<Paged<Modem>>('GET', `modems?${query}`), placeholderData: keepPreviousData, refetchInterval: 10_000 })
 }
 
-/** Bir modemin "⋯" menüsü. Yönetici modemi siler; düzenleme ve taşıma bayinin hesabında yapılır. */
-function ModemMenu({ modem: m, inBuilding }: { modem: Modem; inBuilding?: boolean }) {
+/** Bir modemin "⋯" menüsü. Yönetici modemi siler; düzenleme ve binadan ayırma bayinin hesabında yapılır. */
+function ModemMenu({ modem: m }: { modem: Modem }) {
   const { data: me } = useMe()
   const [open, setOpen] = useState<'edit' | 'remove' | null>(null)
   const { busy, run } = useSubmit(refresh)
@@ -33,8 +33,8 @@ function ModemMenu({ modem: m, inBuilding }: { modem: Modem; inBuilding?: boolea
   return (
     <>
       <Menu label={`${m.imei} için işlemler`}>
-        {own && <DropdownMenuItem onSelect={() => setOpen('edit')}><Pencil />Düzenle veya taşı</DropdownMenuItem>}
-        {own && inBuilding && <DropdownMenuItem onSelect={() => run(() => api('PUT', `modems/${m.id}`, { imei: m.imei, name: m.name, buildingId: null }), undefined, 'Modem binadan ayrıldı. Boştaki modemler arasında duruyor.')}><Link2Off />Binadan ayır</DropdownMenuItem>}
+        {own && <DropdownMenuItem onSelect={() => setOpen('edit')}><Pencil />Düzenle</DropdownMenuItem>}
+        {own && m.buildingId && <DropdownMenuItem onSelect={() => run(() => api('PUT', `modems/${m.id}`, { imei: m.imei, name: m.name, buildingId: null }), undefined, 'Modem binadan ayrıldı. Boştaki modemler arasında duruyor.')}><Link2Off />Binadan ayır</DropdownMenuItem>}
         <DropdownMenuItem variant="destructive" onSelect={() => setOpen('remove')}><Trash2 />Sil</DropdownMenuItem>
       </Menu>
       {open === 'edit' && <ModemDialog modem={m} onClose={() => setOpen(null)} />}
@@ -71,7 +71,7 @@ export function ModemsPage() {
   const { data: sum } = useQuery({ queryKey: ['modem-summary'], queryFn: () => api<ModemSummary>('GET', 'modems/summary'), refetchInterval: 10_000 })
   return (
     <>
-      <PageHeader title="Modemler" description={me?.resellerId ? undefined : 'Bütün bayilerin modemleri. Düzenlemek veya taşımak için bayinin hesabına geçin.'}>
+      <PageHeader title="Modemler" description={me?.resellerId ? undefined : 'Bütün bayilerin modemleri. Düzenlemek veya binadan ayırmak için bayinin hesabına geçin.'}>
         {can('modems.manage') && me?.resellerId && <Button onClick={() => setAdding(true)}><Plus />Modem ekle</Button>}
       </PageHeader>
       {sum && sum.total > 0 && (
@@ -113,19 +113,20 @@ function ModemDialog({ modem: m, onClose }: { modem: Modem | null; onClose: () =
   const { busy, errors, run } = useSubmit(refresh)
   const { data } = useBuildings()
   const [f, set] = useState({ imei: m?.imei ?? '', name: m?.name ?? '', buildingId: m?.buildingId ?? '' })
-  const moving = !!m?.buildingId && f.buildingId !== m.buildingId
   return (
     <FormDialog title={m ? 'Modemi düzenle' : 'Modem ekle'} busy={busy} onClose={onClose}
       description={m ? undefined : 'IMEI modemin etiketinde yazan 15 haneli numaradır. Modem bağlandığında kendiliğinden aktif olur ve binayı okumaya başlar.'}
-      onSubmit={() => run(() => api(m ? 'PUT' : 'POST', m ? `modems/${m.id}` : 'modems', { ...f, buildingId: f.buildingId || null }), onClose, moving ? 'Modem taşındı.' : 'Modem kaydedildi.')}>
+      onSubmit={() => run(() => api(m ? 'PUT' : 'POST', m ? `modems/${m.id}` : 'modems', { ...f, buildingId: f.buildingId || null }), onClose, 'Modem kaydedildi.')}>
       <TextField label="IMEI" className="sm:col-span-2" inputMode="numeric" value={f.imei} onChange={(imei) => set({ ...f, imei })} error={errors.imei} hint={m ? 'Cihaz değiştiyse yeni cihazın IMEI numarasını yazın.' : undefined} />
-      <SelectField label="Bina" className="sm:col-span-2" value={f.buildingId} onChange={(v) => set({ ...f, buildingId: v })} emptyLabel="Boşta" options={(data ?? []).map((b) => ({ value: b.id, label: [b.siteName, b.name].filter(Boolean).join(', ') }))} hint={moving ? `${place(m)} artık bu modemden okunmaz, oradaki bekleyen okumalar durur.` : undefined} />
+      {m?.buildingId
+        ? <div className="grid gap-1 text-sm sm:col-span-2"><span className="font-medium">Bina</span><span className="text-base">{place(m)}</span><span className="text-muted-foreground">Başka binada kullanmak için önce "⋯" menüsünden binadan ayırın.</span></div>
+        : <SelectField label="Bina" className="sm:col-span-2" value={f.buildingId} onChange={(v) => set({ ...f, buildingId: v })} emptyLabel="Boşta" options={(data ?? []).filter((b) => !b.hasModem).map((b) => ({ value: b.id, label: [b.siteName, b.name].filter(Boolean).join(', ') }))} hint="Yalnız modemi olmayan binalar listelenir." />}
       <TextField label="Ad" optional className="sm:col-span-2" value={f.name} onChange={(name) => set({ ...f, name })} error={errors.name} placeholder="Kazan dairesi" />
     </FormDialog>
   )
 }
 
-/** Binanın sayfasından modem bağlama: bayinin kayıtlı modemlerinden seçilir veya yenisi IMEI ile kaydedilir. */
+/** Binanın sayfasından modem bağlama: bayinin boştaki modemlerinden seçilir veya yenisi IMEI ile kaydedilir. */
 function ConnectModemDialog({ building, onClose }: { building: Building; onClose: () => void }) {
   const [tab, setTab] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -133,12 +134,11 @@ function ConnectModemDialog({ building, onClose }: { building: Building; onClose
   const [f, set] = useState({ imei: '', name: '' })
   const { busy, errors, run } = useSubmit(refresh)
   const term = useDebounced(search)
-  const all = useModems('pageSize=200')
-  const { data, error } = useModems(`pageSize=200&search=${encodeURIComponent(term)}`)
-  // Boştakiler önce gelir; bu binadakiler zaten bağlıdır, listede yer almaz.
-  const other = (list?: Modem[]) => (list ?? []).filter((m) => m.buildingId !== building.id).sort((x, y) => Number(!!x.buildingId) - Number(!!y.buildingId))
-  const rows = other(data?.items)
-  const current = tab ?? (all.data && other(all.data.items).length === 0 ? 'yeni' : 'sec')
+  const all = useModems('free=true&pageSize=200')
+  const { data, error } = useModems(`free=true&pageSize=200&search=${encodeURIComponent(term)}`)
+  // Bir binaya bağlı modem başka binaya verilemez; listede yalnız boştakiler vardır.
+  const rows = data?.items ?? []
+  const current = tab ?? (all.data?.items.length === 0 ? 'yeni' : 'sec')
   const save = () => {
     if (current === 'yeni') return run(() => api('POST', 'modems', { ...f, buildingId: building.id }), onClose, 'Modem kaydedildi ve binaya bağlandı.')
     if (picked) return run(() => api('PUT', `modems/${picked.id}`, { imei: picked.imei, name: picked.name, buildingId: building.id }), onClose, 'Modem binaya bağlandı.')
@@ -147,23 +147,22 @@ function ConnectModemDialog({ building, onClose }: { building: Building; onClose
     <FormDialog title="Modem bağla" description={`${building.name} bu modemden okunacak.`} submit="Binaya bağla" busy={busy} disabled={current === 'sec' && !picked} onClose={onClose} onSubmit={save}>
       {!all.data ? <div className="sm:col-span-2"><States error={all.error} loading>{null}</States></div> : (
         <Tabs value={current} onValueChange={setTab} className="min-w-0 gap-4 sm:col-span-2">
-          <TabsList><TabsTrigger value="sec">Modemlerimden seç</TabsTrigger><TabsTrigger value="yeni">Yeni modem kaydet</TabsTrigger></TabsList>
+          <TabsList><TabsTrigger value="sec">Boştaki modemler</TabsTrigger><TabsTrigger value="yeni">Yeni modem kaydet</TabsTrigger></TabsList>
           <TabsContent value="sec" className="grid gap-3">
-            <SearchBox value={search} onChange={(v) => { setSearch(v); setPicked(null) }} placeholder="IMEI, ad veya bina ara" />
+            <SearchBox value={search} onChange={(v) => { setSearch(v); setPicked(null) }} placeholder="IMEI veya ad ara" />
             {error ? <States error={error}>{null}</States> : rows.length === 0
-              ? <p className="rounded-lg bg-muted px-4 py-6 text-center text-muted-foreground">{term ? 'Aramanıza uyan modem yok.' : 'Seçilebilecek modem yok. "Yeni modem kaydet" ile IMEI girin.'}</p>
+              ? <p className="rounded-lg bg-muted px-4 py-6 text-center text-muted-foreground">{term ? 'Aramanıza uyan modem yok.' : 'Boşta modem yok. "Yeni modem kaydet" ile IMEI girin.'}</p>
               : (
                 <div role="radiogroup" aria-label="Modemler" className="max-h-72 divide-y overflow-y-auto rounded-lg border">
                   {rows.map((m) => (
                     <label key={m.id} className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
                       <input type="radio" name="modem" className="size-4 shrink-0 accent-primary" checked={picked?.id === m.id} onChange={() => setPicked(m)} />
-                      <span className="min-w-0 flex-1"><span className="block font-medium tabular-nums">{m.imei}</span><span className="block truncate text-sm text-muted-foreground">{[m.name, place(m) ?? 'Boşta'].filter(Boolean).join(', ')}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block font-medium tabular-nums">{m.imei}</span>{m.name && <span className="block truncate text-sm text-muted-foreground">{m.name}</span>}</span>
                       <ModemBadge modem={m} />
                     </label>
                   ))}
                 </div>
               )}
-            {picked?.buildingId && <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">Modem {place(picked)} binasından alınır. O bina artık bu modemden okunmaz, bekleyen okumaları durur.</p>}
           </TabsContent>
           <TabsContent value="yeni" className="grid gap-4">
             <TextField label="IMEI" inputMode="numeric" value={f.imei} onChange={(imei) => set({ ...f, imei })} error={errors.imei} hint="Modemin etiketinde yazan 15 haneli numara. Modem bağlanınca kendiliğinden aktif olur." />
@@ -198,7 +197,7 @@ export function BuildingModem({ building }: { building: Building }) {
               <span className="text-sm text-muted-foreground">{[m.name, m.lastDataAt ? `Son veri ${formatDate(m.lastDataAt, true)}` : 'Henüz veri gelmedi'].filter(Boolean).join(', ')}</span>
             </div>
           </div>
-          {can('modems.manage') && <ModemMenu modem={m} inBuilding />}
+          {can('modems.manage') && <ModemMenu modem={m} />}
         </div>
       ))}
       {adding && <ConnectModemDialog building={building} onClose={() => setAdding(false)} />}
