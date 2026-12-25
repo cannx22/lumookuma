@@ -127,6 +127,12 @@ public class GatewayTests(Rig rig) : IClassFixture<Rig>, IAsyncLifetime
         var p = await DoneAsync(c, b);
         Assert.Equal((3, 3, 0), (p["total"]!.GetValue<int>(), p["done"]!.GetValue<int>(), p["failed"]!.GetValue<int>()));
         Assert.Equal([100.5, 200.25, 300], new[] { Last(await c.MeterAsync(b, ids[0])), Last(await c.MeterAsync(b, ids[1])), Last(await c.MeterAsync(b, ids[2])) });
+        Assert.Equal(ids.Order(), p["recent"]!.AsArray().Select(x => x!["meterId"]!.GetValue<Guid>()).Order());
+        Assert.All(p["recent"]!.AsArray(), x => Assert.True(x!["ok"]!.GetValue<bool>()));
+        Assert.Null(p["currentMeterId"]);
+        var charts = await c.GetAsync("dashboard/charts");
+        Assert.Equal((14, 3, 0), (charts["days"]!.AsArray().Count, charts["days"]!.AsArray().Sum(x => x!["done"]!.GetValue<int>()), charts["days"]!.AsArray().Sum(x => x!["failed"]!.GetValue<int>())));
+        Assert.Equal(3, charts["days"]!.AsArray().Last()!["done"]!.GetValue<int>());
         var info = await ModemAsync(c, imei);
         Assert.Equal(("online", "SIM-1.0"), (info["state"]!.GetValue<string>(), info["version"]!.GetValue<string>()));
         Assert.NotNull(info["lastDataAt"]);

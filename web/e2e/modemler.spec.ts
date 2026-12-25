@@ -46,9 +46,27 @@ test('modem IMEI ile eklenir, bağlanınca aktif olur ve sayaçları okur', asyn
   await expect(page.getByRole('region', { name: 'Binanın modemi' }).getByText(imei)).toBeVisible()
   await expect(page.getByText('Okunuyor: 0 / 3')).toBeVisible()
 
+  // Takip açıkken ekran okunan sayaca kayar; sonucu gelen daire yeşil veya kırmızı yanar.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 460 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('button', { name: /^Takip et/ }).click()
+  await expect(page.getByRole('button', { name: /^Takip ediliyor/ })).toHaveAttribute('aria-pressed', 'true')
+  const glow = (flat: string) => page.getByRole('listitem', { name: flat }).evaluate((el) => el.getAnimations().map((a) => a.id))
+
   // Üçüncü sayaç yanıt vermez.
   const modem = spawn('dotnet', [process.env.SIMULATOR!, '127.0.0.1', process.env.MODEM_PORT!, imei, '21000001:kalorimetre:1520.5', '21000002:kalorimetre:88'], { stdio: 'ignore' })
   try {
+    await expect.poll(() => glow('Daire 1'), { timeout: 20_000, intervals: [100] }).toContain('okundu')
+    await expect(page.getByText('Okunuyor', { exact: true })).toBeVisible()
+    await page.screenshot({ path: `${shots}/${info.project.name}-20c-yesil.png` })
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect.poll(() => glow('Daire 3'), { timeout: 30_000, intervals: [100] }).toContain('okunamadi')
+    await page.screenshot({ path: `${shots}/${info.project.name}-20d-kirmizi.png` })
+    await expect(page.getByRole('button', { name: /^Takip/ })).toHaveCount(0)
+    await expect.poll(() => glow('Daire 3')).toEqual([])
+    await expect(page.getByRole('listitem', { name: 'Daire 1' }).getByText('Az önce')).toBeVisible()
+    await page.setViewportSize(size)
     await expect(page.getByText('Aktif', { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 })
     // Binanın tek modemi olur: modem varken ekleme düğmesi görünmez.
     await expect(page.getByRole('button', { name: 'Modem seç' })).toHaveCount(0)

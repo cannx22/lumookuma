@@ -31,7 +31,7 @@ export function MissingMeters({ draft: d, title, pending, tried }: { draft: Term
         <SelectField label="Okunamayan bütün kalorimetreler için" className="sm:max-w-xs" value="" placeholder="Toplu seçim yapın" onChange={(v) => setBulk(v as Sharing)} options={options(choices)} />
       )}
       {d.missing.length > 8 && <SearchBox value={search} onChange={setSearch} placeholder="Daire, sayaç no veya tür ara" />}
-      <ul className="divide-y overflow-hidden lg:max-h-[32rem] lg:overflow-y-auto rounded-xl border bg-card">
+      <ul className="striped divide-y overflow-hidden lg:max-h-[32rem] lg:overflow-y-auto rounded-xl border bg-card">
         {rows.map((m) => <Row key={m.id} meter={m} pending={pending} tried={tried} />)}
         {rows.length === 0 && <li className="p-4 text-muted-foreground">Aramanıza uyan sayaç yok.</li>}
       </ul>

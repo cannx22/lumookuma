@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { api, ApiError, type City, type Me, type SwitchTarget } from './api'
+import { api, ApiError, type City, type Me, type ReadingProgress, type SwitchTarget } from './api'
 
 export const useMe = () =>
   useQuery({
@@ -35,6 +35,30 @@ export function usePlace() {
 }
 
 export const useBuildings = (enabled = true) => useQuery({ enabled, queryKey: ['properties', 'options'], queryFn: () => api<{ id: string; name: string; siteId: string | null; siteName: string | null; hasModem: boolean }[]>('GET', 'buildings') })
+
+/** Binanın süren veya son okuması; okuma sürerken sık yenilenir. */
+export const useReading = (buildingId: string) => useQuery({
+  queryKey: ['reading', buildingId], queryFn: () => api<ReadingProgress | null>('GET', `buildings/${buildingId}/reading`),
+  refetchInterval: (q) => (q.state.data?.open ? 1_500 : 20_000),
+})
+
+// "3 dakika önce" yazıları tek zamanlayıcıyla ilerler.
+let now = Date.now()
+const watchers = new Set<() => void>()
+let timer = 0
+const tick = () => { now = Date.now(); watchers.forEach((f) => f()) }
+const watch = (f: () => void) => {
+  if (watchers.add(f).size === 1) { now = Date.now(); timer = window.setInterval(tick, 10_000) }
+  return () => { if (watchers.delete(f) && watchers.size === 0) window.clearInterval(timer) }
+}
+export function useAgo(iso: string | null) {
+  const at = useSyncExternalStore(watch, () => now)
+  if (!iso) return null
+  const minutes = Math.floor((Math.max(at, Date.parse(iso)) - Date.parse(iso)) / 60_000)
+  if (minutes < 1) return 'Az önce'
+  if (minutes < 60) return `${minutes} dakika önce`
+  return minutes < 1440 ? `${Math.floor(minutes / 60)} saat önce` : `${Math.floor(minutes / 1440)} gün önce`
+}
 
 export function useDebounced<T>(value: T, ms = 300) {
   const [v, set] = useState(value)

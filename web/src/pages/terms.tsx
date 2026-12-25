@@ -85,7 +85,7 @@ export function OwnerTerms(owner: Owner) {
             const [waiting, approved] = [g.filter((x) => !x.isApproved), g.filter((x) => x.isApproved)]
             const pick = (kind: Action['kind'], items: TermListItem[]) => () => setAction({ kind, ids: items.map((x) => x.id), name: t.name })
             return (
-              <li key={t.id} aria-label={t.name} className="overflow-hidden rounded-xl border bg-card">
+              <li key={t.id} aria-label={t.name} className="overflow-hidden rounded-xl border bg-card even:bg-stripe">
                 <div className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -107,10 +107,10 @@ export function OwnerTerms(owner: Owner) {
                   )}
                 </div>
                 {g.length > 1 && (
-                  <ul className="divide-y border-t">
+                  <ul className="striped divide-y border-t">
                     {g.map((x) => (
                       <li key={x.id}>
-                        <Link to={`/donemler/${x.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-muted/50">
+                        <Link to={`/donemler/${x.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-accent/70">
                           <span className="flex flex-wrap items-center gap-2">{x.buildingName}{waiting.length > 0 && approved.length > 0 && <TermState approved={x.isApproved} />}</span>
                           <span className="tabular-nums">{x.type === 'reset' ? '' : formatMoney(x.invoiceTotal)}</span>
                         </Link>
@@ -383,7 +383,7 @@ export function TermPage() {
               <SearchBox value={search} onChange={setSearch} placeholder="Daire, sakin veya sayaç no ara" />
             </div>
             <States empty={invoices?.length === 0 && 'Aramanıza uyan fatura yok.'}>
-              <ul className="divide-y overflow-hidden rounded-xl border bg-card">{invoices?.map((i) => <InvoiceRow key={i.id} termId={t.id} invoice={i} />)}</ul>
+              <ul className="striped divide-y overflow-hidden rounded-xl border bg-card">{invoices?.map((i) => <InvoiceRow key={i.id} termId={t.id} invoice={i} />)}</ul>
             </States>
           </>}
           <ActionDialog action={action} onClose={() => setAction(null)} onDone={(kind) => kind === 'delete' && navigate(t.siteId ? `/siteler/${t.siteId}?sekme=donemler` : `/binalar/${t.buildingId}?sekme=donemler`)} />

@@ -11,6 +11,8 @@ public static class MonitorEndpoints
     {
         api.MapGet("/dashboard", (MonitorService s, CancellationToken ct) => s.DashboardAsync(ct)).Require(Permissions.BuildingsView);
         api.MapGet("/overview", (MonitorService s, CancellationToken ct) => s.OverviewAsync(ct)).Require(Permissions.ResellersView);
+        api.MapGet("/dashboard/charts", (MonitorService s, CancellationToken ct) => s.ChartsAsync(false, ct)).Require(Permissions.BuildingsView);
+        api.MapGet("/overview/charts", (MonitorService s, CancellationToken ct) => s.ChartsAsync(true, ct)).Require(Permissions.ResellersView);
         api.MapGet("/meters/problems", ([AsParameters] ListQuery q, string? kind, Guid? buildingId, MonitorService s, CancellationToken ct) =>
             s.ProblemsAsync(q.ToQuery(), Enum.TryParse<MeterProblem>(kind, true, out var k) ? k : MeterProblem.All, buildingId, ct)).Require(Permissions.BuildingsView);
         api.MapGet("/events", ([AsParameters] ListQuery q, string? kind, Guid? buildingId, Guid? resellerId, MonitorService s, CancellationToken ct) =>

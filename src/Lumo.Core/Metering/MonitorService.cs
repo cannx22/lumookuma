@@ -13,6 +13,11 @@ public sealed record WaitingTerm(Guid Id, string BuildingName, string? SiteName,
 /// <param name="MetersRead">Bu dönem okunmuş ve son denemesi başarısız olmayan sayaç; okuma oranı bunun <paramref name="Meters"/> içindeki payıdır.</param>
 public sealed record Totals(int Sites, int Buildings, int Flats, int Meters, int MetersRead, int Defective, int Warnings, int Unread, int Modems, int ModemsOnline, int ModemsWaiting, int ReadingsLastDay);
 public sealed record Overview(int Resellers, int PendingResellers, Totals Totals);
+/// <summary>Ana sayfa grafikleri. <paramref name="Lowest"/>: bayide binalar, yöneticide bayiler; okuma oranı en düşük olan başta.</summary>
+public sealed record Charts(IReadOnlyList<DayReadings> Days, IReadOnlyList<TypeRate> Types, IReadOnlyList<RateRow> Lowest);
+public sealed record DayReadings(DateOnly Day, int Done, int Failed);
+public sealed record TypeRate(MeterType Type, int Total, int Read);
+public sealed record RateRow(Guid Id, string Name, string? SiteName, int Total, int Read);
 public sealed record Dashboard(Totals Totals, IReadOnlyList<ActiveReading> Active, int WaitingTermCount, IReadOnlyList<WaitingTerm> WaitingTerms);
 
 public enum MeterProblem { All, Defective, Warning, Unread }
@@ -38,6 +43,25 @@ public sealed class MonitorService(AppDb db, CurrentUser current, TimeProvider c
     /// <summary>Sistem yöneticisi için bütün bayilerin toplamı.</summary>
     public async Task<Overview> OverviewAsync(CancellationToken ct) =>
         new(await db.Resellers.CountAsync(x => x.ApprovedAt != null, ct), await db.Resellers.CountAsync(x => x.ApprovedAt == null, ct), await TotalsAsync(ct));
+
+    public const int ChartDays = 14;
+    public async Task<Charts> ChartsAsync(bool allResellers, CancellationToken ct)
+    {
+        if (!allResellers) current.RequireReseller();
+        // Günler Türkiye saatine göre ayrılır.
+        var offset = Subscription.Now(clock) - Now;
+        var first = Subscription.Today(clock).AddDays(1 - ChartDays);
+        var (since, hours) = (DateTime.SpecifyKind(first.ToDateTime(default) - offset, DateTimeKind.Utc), offset.TotalHours);
+        var done = await db.Readings.Where(x => x.CreatedAt >= since && x.Source == ReadingSource.Modem).GroupBy(x => x.CreatedAt.AddHours(hours).Date).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => DateOnly.FromDateTime(x.Key), x => x.Count, ct);
+        var failed = await db.DeviceEvents.Where(x => x.CreatedAt >= since && x.Kind == DeviceEventKind.MeterFailed).GroupBy(x => x.CreatedAt.AddHours(hours).Date).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => DateOnly.FromDateTime(x.Key), x => x.Count, ct);
+        var types = await db.Meters.GroupBy(x => x.Type).Select(g => new TypeRate(g.Key, g.Count(), g.Count(x => !x.IsDefective && x.TermLastReadingAt != null))).ToListAsync(ct);
+        var rates = current.ResellerId is null
+            ? db.Resellers.Where(x => x.ApprovedAt != null).Select(x => new { x.Id, x.Name, Site = (string?)null, Total = db.Meters.Count(m => m.ResellerId == x.Id), Read = db.Meters.Count(m => m.ResellerId == x.Id && !m.IsDefective && m.TermLastReadingAt != null) })
+            : db.Buildings.Select(x => new { x.Id, x.Name, Site = (string?)x.Site!.Name, Total = db.Meters.Count(m => m.BuildingId == x.Id), Read = db.Meters.Count(m => m.BuildingId == x.Id && !m.IsDefective && m.TermLastReadingAt != null) });
+        var lowest = await rates.Where(x => x.Total > 0).OrderBy(x => (double)x.Read / x.Total).ThenByDescending(x => x.Total).ThenBy(x => x.Name).Take(5).ToListAsync(ct);
+        return new(Enumerable.Range(0, ChartDays).Select(first.AddDays).Select(d => new DayReadings(d, done.GetValueOrDefault(d), failed.GetValueOrDefault(d))).ToList(),
+            types.OrderBy(x => x.Type).ToList(), lowest.Select(x => new RateRow(x.Id, x.Name, x.Site, x.Total, x.Read)).ToList());
+    }
 
     private async Task<Totals> TotalsAsync(CancellationToken ct)
     {

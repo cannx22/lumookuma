@@ -60,10 +60,10 @@ test('yazı renkleri iki görünümde de okunur', async ({ page }) => {
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
       }
       const pairs = [
-        ...['--background', '--card', '--popover', '--muted', '--sidebar'].flatMap((b) => [['--foreground', b], ['--muted-foreground', b]]),
+        ...['--background', '--card', '--popover', '--muted', '--stripe', '--sidebar'].flatMap((b) => [['--foreground', b], ['--muted-foreground', b]]),
         ...['--background', '--card', '--popover'].flatMap((b) => [['--primary', b], ['--destructive', b], ['--ok', b], ['--warn', b], ['--bad', b]]),
         ['--primary-foreground', '--primary'], ['--secondary-foreground', '--secondary'], ['--accent-foreground', '--accent'], ['--sidebar-foreground', '--sidebar'],
-        ['--ok', '--ok-soft'], ['--warn', '--warn-soft'], ['--bad', '--bad-soft'], ['--foreground', '--warn-soft'], ['--muted-foreground', '--warn-soft'], ['white', '--ink'], ['white', '--ink-red'],
+        ['--foreground', '--flash-ok'], ['--foreground', '--flash-bad'], ['--ok', '--ok-soft'], ['--warn', '--warn-soft'], ['--bad', '--bad-soft'], ['--foreground', '--warn-soft'], ['--muted-foreground', '--warn-soft'], ['white', '--ink'], ['white', '--ink-red'],
       ]
       return pairs.map(([a, b]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return { a, b, ratio: +((x + 0.05) / (y + 0.05)).toFixed(2) } }).filter((p) => p.ratio < 4.5)
     })

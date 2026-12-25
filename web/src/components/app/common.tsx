@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Droplet, Flame, Search, Thermometer, TriangleAlert, Zap } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Droplet, Flame, Search, Thermometer, TriangleAlert, Zap, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -74,8 +74,8 @@ export function Meterbar({ label, value, max, tone }: { label: string; value: nu
 
 /** Yan yana özet sayılar; tek çerçeve, ince çizgilerle ayrılır. */
 export const Facts = ({ className, children }: { className?: string; children: ReactNode }) => <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-card lg:grid-cols-4 [&>*]:outline [&>*]:outline-border', className)}>{children}</dl>
-export const Fact = ({ label, big, children }: { label: string; big?: boolean; children: ReactNode }) => (
-  <div className="bg-card px-4 py-3.5 sm:px-5"><dt className="text-sm text-muted-foreground">{label}</dt><dd className={`mt-0.5 tabular-nums ${big ? 'text-xl font-semibold tracking-tight sm:text-2xl' : ''}`}>{children}</dd></div>
+export const Fact = ({ label, big, icon: Icon, children }: { label: string; big?: boolean; icon?: LucideIcon; children: ReactNode }) => (
+  <div className="bg-card px-4 py-3.5 sm:px-5"><dt className="flex items-center gap-2 text-sm text-muted-foreground">{Icon && <Icon aria-hidden className="size-4 shrink-0 text-primary" />}{label}</dt><dd className={`mt-0.5 tabular-nums ${big ? 'text-xl font-semibold tracking-tight sm:text-2xl' : ''}`}>{children}</dd></div>
 )
 
 export function ReadRate({ read, total }: { read: number; total: number }) {
@@ -151,7 +151,7 @@ export function DataList<T extends { id: string }>({ rows, columns, compact, den
           </TableHeader>
           <TableBody>
             {rows.map((r) => (
-              <TableRow key={r.id}>
+              <TableRow key={r.id} className="even:bg-stripe">
                 {columns.map((c) => <TableCell key={c.header} className={`${pad} py-3 ${c.numeric ? 'text-right tabular-nums' : ''} ${c.className ?? ''}`}>{c.cell(r)}</TableCell>)}
                 {actions && <TableCell className="w-0 pr-3 text-right">{actions(r)}</TableCell>}
               </TableRow>
@@ -161,18 +161,22 @@ export function DataList<T extends { id: string }>({ rows, columns, compact, den
       </div>
       <ul className="grid gap-3 md:hidden">
         {rows.map((r) => (
-          <li key={r.id} className="rounded-xl border bg-card p-4">
+          <li key={r.id} className="rounded-xl border bg-card p-4 even:bg-stripe">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 wrap-anywhere">{first.cell(r)}</div>
               {actions?.(r)}
             </div>
             {compact ? <div className="mt-1.5 text-sm">{compact(r)}</div> : <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              {rest.map((c) => (
-                <div key={c.header} className="contents">
-                  <dt className="text-muted-foreground">{c.header}</dt>
-                  <dd className="min-w-0 text-right break-words">{c.cell(r)}</dd>
-                </div>
-              ))}
+              {rest.map((c) => {
+                const value = c.cell(r)
+                // Bu kayıtta karşılığı olmayan alan telefonda boş satır bırakmaz.
+                return value !== '' && (
+                  <div key={c.header} className="contents">
+                    <dt className="text-muted-foreground">{c.header}</dt>
+                    <dd className="min-w-0 text-right break-words">{value}</dd>
+                  </div>
+                )
+              })}
             </dl>}
           </li>
         ))}

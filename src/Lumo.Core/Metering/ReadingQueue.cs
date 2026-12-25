@@ -5,7 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lumo.Core.Metering;
 
-public sealed record ReadingProgress(Guid BatchId, BatchReason Reason, DateTime StartedAt, int Total, int Done, int Failed, int Cancelled, int Open, string? CurrentMeter, bool ModemOnline);
+public sealed record ReadingProgress(Guid BatchId, BatchReason Reason, DateTime StartedAt, int Total, int Done, int Failed, int Cancelled, int Open, string? CurrentMeter, Guid? CurrentMeterId, bool ModemOnline, IReadOnlyList<RecentResult> Recent);
+/// <summary>Son bir dakikada kesinleşen sayaç; ekranda daire o an yeşil veya kırmızı yanar.</summary>
+public sealed record RecentResult(Guid MeterId, bool Ok, DateTime At);
 
 /// <summary>Binanın yalnız bir bölümünü okutmak için: tek tür, seçili sayaçlar veya ikisi.</summary>
 public sealed record MeterSelection(MeterType? Type, IReadOnlyList<Guid>? Ids);
@@ -85,11 +87,14 @@ public sealed class ReadingQueue(AppDb db, TimeProvider clock, AccessScope scope
         var batch = await db.ReadingBatches.Where(x => x.BuildingId == buildingId).OrderByDescending(x => db.ReadingJobs.Any(j => j.BatchId == x.Id && JobStatusOpen.Contains(j.Status))).ThenByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
         if (batch is null) return null;
         var counts = await db.ReadingJobs.Where(x => x.BatchId == batch.Id).GroupBy(x => x.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
-        var current = await db.ReadingJobs.Where(x => x.BatchId == batch.Id && x.Status == JobStatus.Running && x.LeaseUntil > Now).Select(x => x.MeterNumber).FirstOrDefaultAsync(ct);
+        var current = await db.ReadingJobs.Where(x => x.BatchId == batch.Id && x.Status == JobStatus.Running && x.LeaseUntil > Now).Select(x => new { x.MeterNumber, x.MeterId }).FirstOrDefaultAsync(ct);
+        var recently = Now.AddMinutes(-1);
+        var recent = await db.ReadingJobs.Where(x => x.BuildingId == buildingId && (x.Status == JobStatus.Done || x.Status == JobStatus.Failed) && x.FinishedAt > recently)
+            .OrderBy(x => x.FinishedAt).Select(x => new RecentResult(x.MeterId, x.Status == JobStatus.Done, x.FinishedAt!.Value)).ToListAsync(ct);
         int Of(JobStatus s) => counts.GetValueOrDefault(s);
         var since = Now - Modem.OnlineFor;
         return new(batch.Id, batch.Reason, batch.CreatedAt, counts.Values.Sum(), Of(JobStatus.Done), Of(JobStatus.Failed), Of(JobStatus.Cancelled), Of(JobStatus.Pending) + Of(JobStatus.Running),
-            current, await db.Modems.AnyAsync(x => x.BuildingId == buildingId && x.HeartbeatAt > since, ct));
+            current?.MeterNumber, current?.MeterId, await db.Modems.AnyAsync(x => x.BuildingId == buildingId && x.HeartbeatAt > since, ct), recent);
     }
 
     private void RequireTransaction()

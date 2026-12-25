@@ -3,7 +3,7 @@ import { adminEmail, api, choose, login, menu, overflow, password, shots, watchE
 
 test('firma hesabını kendi açar, onaylanınca kendi adı ve logosuyla girer', async ({ page, browser, isMobile }, info) => {
   const errors = watchErrors(page)
-  const tag = `${info.project.name}${Date.now()}`
+  const tag = `${info.project.name}${Date.now()}x${Math.floor(Math.random() * 1e6)}`
   const [name, email] = [`Güneş Enerji ${tag}`, `gunes-${tag}@firma.test`]
   const shot = (p: typeof page, n: string) => p.screenshot({ path: `${shots}/${info.project.name}-${n}.png`, fullPage: true, animations: 'disabled' })
 

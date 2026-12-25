@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Gauge, History, Pencil, PencilLine, Plus, RadioTower, Repeat2, Split, Trash2 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { Gauge, History, LocateFixed, Pencil, PencilLine, Plus, RadioTower, Repeat2, Split, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { BackLink, ConfirmDialog, FormBar, MeterMark, PageHeader, Register, SearchBox, States, Status } from '@/components/app/common'
 import { FormDialog, Menu, Toggle } from '@/components/app/dialogs'
@@ -11,8 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api, flatTypes, meterTypes, options, readingSources, rooms, sharings, type Building, type Flat, type Meter, type MeterType, type Reading, type Sharing } from '@/lib/api'
-import { formatDate, formatNumber, inputNumber, sendNumber, useCan, useSubmit } from '@/lib/hooks'
+import { api, flatTypes, meterTypes, options, readingSources, rooms, sharings, type Building, type Flat, type Meter, type MeterType, type Reading, type ReadingProgress, type Sharing } from '@/lib/api'
+import { formatDate, formatNumber, inputNumber, sendNumber, useAgo, useCan, useReading, useSubmit } from '@/lib/hooks'
 import { BuildingModem, ReadingBar } from './modems'
 import { BuildingCosts } from './costs'
 import { DeleteBuildingDialog } from './properties'
@@ -76,6 +76,52 @@ export function MeterState({ meter: m }: { meter: Meter }) {
 const ledger = 'xl:grid-cols-[10.5rem_1fr] xl:gap-x-4'
 const meterGrid = 'xl:grid xl:grid-cols-[1.25rem_minmax(7.5rem,1.2fr)_7.25rem_7.25rem_5rem_5.5rem_minmax(6.5rem,1fr)_auto] xl:gap-x-3'
 
+/** Sonucu yeni gelen sayacın dairesi kısa süre yeşil (okundu) veya kırmızı (okunamadı) yanıp eski rengine döner. */
+function useFlash(p: ReadingProgress | null | undefined) {
+  const seen = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (p === undefined) return
+    const recent = p?.recent ?? []
+    // Sayfa açılmadan önce bitmiş okumalar yanmaz.
+    const fresh = seen.current ? recent.filter((r) => !seen.current!.has(r.meterId + r.at)) : []
+    seen.current = new Set(recent.map((r) => r.meterId + r.at))
+    for (const r of fresh) {
+      const row = document.querySelector(`[data-meter="${r.meterId}"]`)
+      const color = `var(--flash-${r.ok ? 'ok' : 'bad'})`
+      const glow = (el: Element | null | undefined, backgroundColor: string) => el?.animate([{ backgroundColor, offset: 0 }, { backgroundColor, offset: 0.5 }], { duration: 3_000, easing: 'ease-out', id: r.ok ? 'okundu' : 'okunamadi' })
+      glow(row?.closest('li'), `color-mix(in oklab, ${color} 55%, var(--card))`)
+      glow(row, color)
+    }
+  }, [p])
+}
+
+/** Okuma sürerken sağ altta durur; açıkken ekran sıradaki sayaca kendiliğinden kayar, elle kaydırınca bırakır. */
+function FollowButton({ progress: p, raised, onStart }: { progress: ReadingProgress; raised: boolean; onStart: () => void }) {
+  const [batch, setBatch] = useState<string | null>(null)
+  const on = batch === p.batchId
+  const current = p.currentMeterId
+  useEffect(() => {
+    if (!on || !current) return
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Süzgeç yeni kalktıysa satır bir sonraki çizimde gelir.
+    const frame = requestAnimationFrame(() => document.querySelector(`[data-meter="${current}"]`)?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }))
+    return () => cancelAnimationFrame(frame)
+  }, [on, current])
+  useEffect(() => {
+    if (!on) return
+    const stop = () => setBatch(null)
+    window.addEventListener('wheel', stop, { passive: true })
+    window.addEventListener('touchmove', stop, { passive: true })
+    return () => { window.removeEventListener('wheel', stop); window.removeEventListener('touchmove', stop) }
+  }, [on])
+  return (
+    <Button size="lg" variant={on ? 'default' : 'outline'} aria-pressed={on} onClick={() => { if (!on) onStart(); setBatch(on ? null : p.batchId) }}
+      className={`fixed right-4 z-20 h-11 rounded-full px-5 shadow-lg sm:right-8 dark:bg-popover dark:aria-pressed:bg-primary ${raised ? 'bottom-20' : 'bottom-5'}`}>
+      <LocateFixed className={on ? 'motion-safe:animate-pulse' : ''} />{on ? 'Takip ediliyor' : 'Takip et'}<span className="tabular-nums opacity-75">{p.done + p.failed + p.cancelled} / {p.total}</span>
+    </Button>
+  )
+}
+
 function Flats({ buildingId, selected, onSelect }: { buildingId: string; selected: ReadonlySet<string>; onSelect: (ids: ReadonlySet<string>) => void }) {
   const can = useCan()
   const [search, setSearch] = useState('')
@@ -84,6 +130,9 @@ function Flats({ buildingId, selected, onSelect }: { buildingId: string; selecte
   const { busy, run } = useSubmit(refresh)
   const read = useSubmit(['reading'])
   const { data, error } = useQuery({ queryKey: ['flats', buildingId], queryFn: () => api<Flat[]>('GET', `buildings/${buildingId}/flats`) })
+  const { data: progress } = useReading(buildingId)
+  useFlash(progress)
+  const reading = progress?.open ? progress.currentMeterId : null
   const close = () => setModal(null)
   const rows = useMemo(() => {
     const t = search.trim().toLocaleLowerCase('tr')
@@ -105,13 +154,13 @@ function Flats({ buildingId, selected, onSelect }: { buildingId: string; selecte
         {can('flats.create') && <Button variant="outline" className="h-10 sm:ml-auto" onClick={() => setModal({ kind: 'flat', flat: null })}><Plus />Daire ekle</Button>}
       </div>
       <States error={error} loading={!rows} empty={rows?.length === 0 && (search || only ? 'Aramanıza uyan daire yok.' : 'Bu binada henüz daire yok.')}>
-        <div className="overflow-hidden rounded-xl border">
+        <div className="overflow-hidden rounded-xl border bg-card">
           <div className={`hidden border-b bg-muted/70 px-5 py-2 text-xs font-medium text-muted-foreground xl:grid ${ledger}`}>
             <span>Daire</span>
             <span className={meterGrid}><span>{all}</span><span>Sayaç no</span><span className="text-right">İlk okuma</span><span className="text-right">Son okuma</span><span className="text-right">Giriş / çıkış</span><span className="text-right">Tüketim</span><span>Durum</span><span className="w-9" /></span>
           </div>
           {all && <Label className="border-b bg-muted/70 px-4 py-2.5 font-normal xl:hidden">{all}Tümünü seç</Label>}
-          <ul className="divide-y">
+          <ul className="striped divide-y">
             {rows?.map((f) => (
               <li key={f.id} aria-label={`Daire ${f.number}`} className={`xl:grid xl:px-5 ${ledger}`}>
                 <div className="flex items-start gap-1 max-xl:bg-muted/50 max-xl:px-4 max-xl:py-2 xl:py-3">
@@ -130,16 +179,16 @@ function Flats({ buildingId, selected, onSelect }: { buildingId: string; selecte
                 </div>
                 <div className="divide-y divide-border/60">
                   {f.meters.map((m) => (
-                    <div key={m.id} data-selected={selected.has(m.id) || undefined} className={`items-center py-2.5 data-selected:bg-accent/60 max-xl:grid max-xl:grid-cols-[auto_1fr_auto] max-xl:gap-x-3 max-xl:gap-y-2 max-xl:px-4 ${meterGrid}`}>
+                    <div key={m.id} data-meter={m.id} data-selected={selected.has(m.id) || undefined} data-reading={reading === m.id || undefined} className={`items-center py-2.5 data-selected:bg-accent/60 data-reading:bg-accent data-reading:shadow-[inset_3px_0_0_var(--primary)] xl:-mr-5 xl:-ml-3 xl:pr-5 xl:pl-3 max-xl:grid max-xl:grid-cols-[auto_1fr_auto] max-xl:gap-x-3 max-xl:gap-y-2 max-xl:px-4 ${meterGrid}`}>
                       <span className="flex">{can('readings.start') && m.method === 'modem' && <Checkbox className="relative after:absolute after:-inset-3" aria-label={`${m.number} sayacını seç`} checked={selected.has(m.id)} onCheckedChange={(on) => toggle([m.id], on === true)} />}</span>
                       <div className="flex min-w-0 gap-2.5"><span className="mt-1"><MeterMark type={m.type} /></span><div className="min-w-0"><div className="font-medium break-all tabular-nums">{m.number}</div><div className="text-sm text-muted-foreground">{meterTypes[m.type]}{m.isExempt && ', muaf'}{m.sharing !== 'none' && `, ${sharings[m.sharing].toLocaleLowerCase('tr')}`}</div></div></div>
                       <div className="col-span-3 grid grid-cols-2 gap-3 max-xl:order-last sm:grid-cols-4 xl:contents">
                         <Cell label="İlk okuma"><Register value={m.firstIndex} /><When at={m.termFirstReadingAt} /></Cell>
-                        <Cell label="Son okuma"><Register value={m.lastIndex} className="font-medium" /><When at={m.termLastReadingAt} /></Cell>
+                        <Cell label="Son okuma"><Register value={m.lastIndex} className="font-medium" /><When at={m.termLastReadingAt} /><Ago at={m.termLastReadingAt} /></Cell>
                         <Cell label="Giriş / çıkış">{m.flowTemp === null && m.returnTemp === null ? <span className="text-muted-foreground">—</span> : <><span className="block tabular-nums">{degrees(m.flowTemp)}</span><span className="block text-muted-foreground tabular-nums">{degrees(m.returnTemp)}</span></>}</Cell>
                         <Cell label="Tüketim"><Register value={m.usage} className="font-medium" />{m.usage !== null && <span className="text-xs text-muted-foreground"> {units[m.type]}</span>}{m.carriedUsage > 0 && <span className="block text-xs text-muted-foreground">{formatNumber(m.carriedUsage)} eski sayaçtan</span>}</Cell>
                       </div>
-                      <div className="max-xl:order-last max-xl:col-span-3"><MeterState meter={m} /></div>
+                      <div className="max-xl:order-last max-xl:col-span-3">{reading === m.id ? <Status tone="idle" className="bg-primary text-primary-foreground motion-safe:animate-pulse">Okunuyor</Status> : <MeterState meter={m} />}</div>
                       <Menu label={`${m.number} sayacı için işlemler`}>
                         <DropdownMenuItem onSelect={() => setModal({ kind: 'history', flat: f, meter: m })}><History />Okuma geçmişi</DropdownMenuItem>
                         {can('readings.start') && m.method === 'modem' && <DropdownMenuItem onSelect={() => start({ meterId: m.id })}><RadioTower />Şimdi oku</DropdownMenuItem>}
@@ -162,6 +211,7 @@ function Flats({ buildingId, selected, onSelect }: { buildingId: string; selecte
           </ul>
         </div>
       </States>
+      {!!progress?.open && <FollowButton progress={progress} raised={selected.size > 0} onStart={() => { setSearch(''); setOnly('') }} />}
       {selected.size > 0 && (
         <FormBar>
           <span className="mr-auto self-center font-medium" role="status">{selected.size} sayaç seçildi</span>
@@ -188,6 +238,10 @@ function Flats({ buildingId, selected, onSelect }: { buildingId: string; selecte
 const units: Record<MeterType, string> = { calorimeter: 'kWh', heatShare: '', hotWater: 'm³', coldWater: 'm³', electric: 'kWh' }
 const degrees = (v: number | null) => (v === null ? '—' : `${formatNumber(v)} °C`)
 const When = ({ at }: { at: string | null }) => <span className="block text-xs text-muted-foreground tabular-nums">{at ? formatDate(at, true) : 'Okunmadı'}</span>
+function Ago({ at }: { at: string | null }) {
+  const text = useAgo(at)
+  return text && <span className="block text-xs font-medium text-muted-foreground">{text}</span>
+}
 const Cell = ({ label, children }: { label: string; children: ReactNode }) => <div className="xl:text-right"><div className="text-xs text-muted-foreground xl:hidden">{label}</div>{children}</div>
 
 function FlatDialog({ buildingId, flat, area, onClose }: { buildingId: string; flat: Flat | null; area?: number; onClose: () => void }) {
@@ -290,9 +344,9 @@ function HistoryDialog({ meter: m, onClose }: { meter: Meter; onClose: () => voi
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>Okuma geçmişi</DialogTitle><DialogDescription>{m.number}, {meterTypes[m.type].toLocaleLowerCase('tr')}</DialogDescription></DialogHeader>
         <States error={error} loading={!data} empty={data?.length === 0 && 'Henüz okuma yok.'}>
-          <ul className="divide-y text-sm">
+          <ul className="striped -mx-2 divide-y text-sm">
             {data?.map((r, i) => (
-              <li key={i} className="flex items-baseline justify-between gap-3 py-2">
+              <li key={i} className="flex items-baseline justify-between gap-3 px-2 py-2">
                 <span className="grid"><span>{formatDate(r.at, true)}</span><span className="text-muted-foreground">{readingSources[r.source]}{r.meterNumber !== m.number && `, sayaç ${r.meterNumber}`}{r.flowTemp !== null && `, gidiş ${formatNumber(r.flowTemp)}°, dönüş ${formatNumber(r.returnTemp)}°`}</span></span>
                 <Register value={r.index} className="font-medium" />
               </li>

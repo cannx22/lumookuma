@@ -8,8 +8,8 @@ import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { api, type Building, type Flat, type MeterType, type Modem, type ModemSummary, type Paged, type ReadingProgress, type UnknownModem } from '@/lib/api'
-import { formatDate, formatNumber, useBuildings, useCan, useDebounced, useMe, useSubmit } from '@/lib/hooks'
+import { api, type Building, type Flat, type MeterType, type Modem, type ModemSummary, type Paged, type UnknownModem } from '@/lib/api'
+import { formatDate, formatNumber, useBuildings, useCan, useDebounced, useMe, useReading, useSubmit } from '@/lib/hooks'
 
 const states = { waiting: 'Bağlanması bekleniyor', online: 'Aktif', offline: 'Pasif' } as const
 
@@ -153,9 +153,9 @@ function ConnectModemDialog({ building, onClose }: { building: Building; onClose
             {error ? <States error={error}>{null}</States> : rows.length === 0
               ? <p className="rounded-lg bg-muted px-4 py-6 text-center text-muted-foreground">{term ? 'Aramanıza uyan modem yok.' : 'Boşta modem yok. "Yeni modem kaydet" ile IMEI girin.'}</p>
               : (
-                <div role="radiogroup" aria-label="Modemler" className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+                <div role="radiogroup" aria-label="Modemler" className="striped max-h-72 divide-y overflow-y-auto rounded-lg border">
                   {rows.map((m) => (
-                    <label key={m.id} className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
+                    <label key={m.id} className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent/70 has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
                       <input type="radio" name="modem" className="size-4 shrink-0 accent-primary" checked={picked?.id === m.id} onChange={() => setPicked(m)} />
                       <span className="min-w-0 flex-1"><span className="block font-medium tabular-nums">{m.imei}</span>{m.name && <span className="block truncate text-sm text-muted-foreground">{m.name}</span>}</span>
                       <ModemBadge modem={m} />
@@ -212,10 +212,7 @@ export function ReadingBar({ buildingId, selected, onRead }: { buildingId: strin
   const { busy, run } = useSubmit(['reading'])
   // Modem yokken okuma başlatılamaz; tek yapılacak iş yandaki "Modem seç" olur.
   const noModem = useModems(buildingQuery(buildingId), can('modems.view')).data?.total === 0
-  const { data: p, error } = useQuery({
-    queryKey: ['reading', buildingId], queryFn: () => api<ReadingProgress | null>('GET', `buildings/${buildingId}/reading`),
-    refetchInterval: (q) => (q.state.data?.open ? 2_000 : 20_000),
-  })
+  const { data: p, error } = useReading(buildingId)
   const finished = p ? p.done + p.failed + p.cancelled : 0
   const seen = useRef<string>('')
   useEffect(() => {

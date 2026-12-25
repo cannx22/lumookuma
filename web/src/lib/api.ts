@@ -164,7 +164,7 @@ export type Modem = {
 }
 export type ModemSummary = { total: number; online: number; offline: number; waiting: number }
 export type UnknownModem = { imei: string; address: string | null; firstSeenAt: string; lastSeenAt: string; count: number }
-export type ReadingProgress = { batchId: string; startedAt: string; total: number; done: number; failed: number; cancelled: number; open: number; currentMeter: string | null; modemOnline: boolean }
+export type ReadingProgress = { batchId: string; startedAt: string; total: number; done: number; failed: number; cancelled: number; open: number; currentMeter: string | null; currentMeterId: string | null; modemOnline: boolean; recent: { meterId: string; ok: boolean; at: string }[] }
 
 export type MeterType = 'calorimeter' | 'hotWater' | 'coldWater' | 'electric' | 'heatShare'
 export type Sharing = 'none' | 'buildingAverage' | 'buildingHighest' | 'buildingLowest'
@@ -339,6 +339,12 @@ export type Totals = {
   readingsLastDay: number
 }
 export type Overview = { resellers: number; pendingResellers: number; totals: Totals }
+export type Charts = {
+  days: { day: string; done: number; failed: number }[]
+  types: { type: MeterType; total: number; read: number }[]
+  /** Bayide binalar, yöneticide bayiler; oranı en düşük olan başta. */
+  lowest: { id: string; name: string; siteName: string | null; total: number; read: number }[]
+}
 export type Dashboard = {
   totals: Totals
   active: { buildingId: string; buildingName: string; siteName: string | null; total: number; done: number; failed: number; currentMeter: string | null; modemOnline: boolean; startedAt: string }[]

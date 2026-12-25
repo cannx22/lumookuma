@@ -32,7 +32,7 @@ export function BuildingCosts({ buildingId, inForm }: { buildingId: string; inFo
       </div>}
       {inForm && <States error={error} loading={!data}>
         {data && data.length > 0 && (
-          <ul className="divide-y rounded-xl border bg-card">
+          <ul className="striped divide-y overflow-hidden rounded-xl border bg-card">
             {data.map((c) => (
               <li key={c.id} aria-label={c.description} className="flex items-center gap-3 py-2 pr-2 pl-4">
                 <span className="min-w-0 flex-1"><span className="font-medium">{c.description}</span><span className="block text-sm text-muted-foreground">{costSharings[c.sharing]}{c.flatIds.length > 0 && `, ${c.flatIds.length} daire`}{!c.isEnabled && ', kapalı: bu döneme eklenmez'}</span></span>

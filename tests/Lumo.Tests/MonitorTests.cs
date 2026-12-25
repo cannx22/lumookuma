@@ -31,6 +31,10 @@ public class MonitorTests(Rig rig) : IClassFixture<Rig>
         var d = await c.GetAsync("dashboard");
         Assert.Equal((0, 1, 2, 3), (N(T(d), "sites"), N(T(d), "buildings"), N(T(d), "flats"), N(T(d), "metersRead")));
         Assert.Equal((5, 1, 1, 1), (N(T(d), "meters"), N(T(d), "defective"), N(T(d), "warnings"), N(T(d), "unread")));
+        var charts = await c.GetAsync("dashboard/charts");
+        Assert.Equal((5, 3), (charts["types"]!.AsArray().Sum(x => N(x!, "total")), charts["types"]!.AsArray().Sum(x => N(x!, "read"))));
+        Assert.Equal((s.Building, 5, 3), (charts["lowest"]!.AsArray().Single()!["id"]!.GetValue<Guid>(), N(charts["lowest"]![0]!, "total"), N(charts["lowest"]![0]!, "read")));
+        Assert.Equal(1, N(charts["days"]!.AsArray().Last()!, "failed"));
         foreach (var (kind, n) in new[] { ("all", 3), ("defective", 1), ("warning", 1), ("unread", 1) }) Assert.Equal(n, N(await c.GetAsync($"meters/problems?kind={kind}"), "total"));
         Assert.Equal(unread, (await c.GetAsync("meters/problems?search=7777"))["items"]![0]!["id"]!.GetValue<Guid>());
         Assert.Equal(3, N(await c.GetAsync("meters/problems?search=cinar"), "total"));
@@ -105,6 +109,13 @@ public class MonitorTests(Rig rig) : IClassFixture<Rig>
         var before = await admin.GetAsync("overview");
         Assert.True(N(before, "resellers") >= 2 && N(T(before), "buildings") >= 1 && N(T(before), "modems") >= 1);
         await b.Client.FailsAsync(HttpStatusCode.Forbidden, "GET", "overview");
+        // Grafikler: bayi yalnız kendi binalarını, yönetici bayileri görür.
+        await b.Client.FailsAsync(HttpStatusCode.Forbidden, "GET", "overview/charts");
+        await admin.FailsAsync(HttpStatusCode.Forbidden, "GET", "dashboard/charts");
+        var charts = await a.Client.GetAsync("dashboard/charts");
+        Assert.All(charts["lowest"]!.AsArray(), x => Assert.Equal(building, x!["id"]!.GetValue<Guid>()));
+        Assert.DoesNotContain(building.ToString(), (await b.Client.GetAsync("dashboard/charts")).ToJsonString());
+        Assert.DoesNotContain(building.ToString(), (await admin.GetAsync("overview/charts")).ToJsonString());
         var item = (await admin.GetAsync("resellers?search=alfa"))["items"]!.AsArray().Single()!;
         Assert.Equal((1, 1, 1), (N(item, "buildings"), N(item, "flats"), N(item, "modems")));
 

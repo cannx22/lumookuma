@@ -82,7 +82,7 @@ function PendingResellers() {
   return (
     <section aria-labelledby="bekleyen" className="grid gap-3 rounded-xl bg-warn-soft p-4 sm:p-5">
       <div><h2 id="bekleyen" className="text-lg font-semibold">{data.total} firma onay bekliyor</h2><p className="text-sm text-muted-foreground">Onaylayana kadar giriş yapamazlar.</p></div>
-      <ul className="divide-y rounded-lg border bg-card">
+      <ul className="striped divide-y overflow-hidden rounded-lg border bg-card">
         {data.items.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
             <div className="min-w-0 flex-1 basis-60">
