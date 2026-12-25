@@ -84,7 +84,7 @@ Bilinen ve **korunan** eski davranışlar (değiştirmek için onay gerekir):
 Bu maddeler dışında eski ve yeni sonuç birebir tutmalıdır.
 
 ## Arayüz dili
-Beyaz yüzey, açık gri menü, tek ana renk (kobalt). Renkler `index.css` değişkenlerinden gelir; sayfada sabit renk (`amber-100` gibi) kullanılmaz. Ortak parçalar `components/app/common.tsx` içindedir: `Status` (durum), `Facts` (özet sayılar), `MeterMark` (ısı turuncu, sıcak su gül, soğuk su mavi), `Register` (ondalık kırmızı), `More` (nadiren değişen ayarlar), `FormBar` (altta sabit kaydet). Bir ekranda tek dolu düğme olur; silme işlemleri "⋯" menüsündedir. Bina modemi binanın sayfasından seçilir (`BuildingModem`). Ctrl+K hızlı aramadır.
+Beyaz yüzey, açık gri menü, tek ana renk (kobalt). Renkler `index.css` değişkenlerinden gelir; sayfada sabit renk (`amber-100` gibi) kullanılmaz. Koyu görünüm aynı değişkenlerin `.dark` karşılığıdır; yeni renk eklenince ikisine de yazılır (seçim `lib/theme.ts`, düğme `ThemeButton`). Belgeler (PDF) her zaman beyazdır. Ortak parçalar `components/app/common.tsx` içindedir: `Status` (durum), `Facts` (özet sayılar), `MeterMark` (ısı turuncu, sıcak su gül, soğuk su mavi), `Register` (ondalık kırmızı), `More` (nadiren değişen ayarlar), `FormBar` (altta sabit kaydet). Bir ekranda tek dolu düğme olur; silme işlemleri "⋯" menüsündedir. Bina modemi binanın sayfasından seçilir (`BuildingModem`). Ctrl+K hızlı aramadır.
 
 ## Aşamalar
 - [x] 1. İskelet, giriş, bayi, kullanıcı, rol/yetki, izolasyon

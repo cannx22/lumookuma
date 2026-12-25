@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { SelectField, SubmitButton, TextField } from '@/components/app/form'
 import { Logo } from '@/components/app/layout'
+import { ThemeButton } from '@/components/app/theme-button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { api, type Me } from '@/lib/api'
@@ -16,7 +17,7 @@ function Counter() {
       {digits.map((d, i) => {
         const last = i === digits.length - 1
         return (
-          <span key={i} className={`h-[1.35em] w-[1.02em] overflow-hidden rounded-lg text-center leading-[1.35em] ${last ? 'bg-bad text-white' : 'bg-white/10 text-white'}`}>
+          <span key={i} className={`h-[1.35em] w-[1.02em] overflow-hidden rounded-lg text-center leading-[1.35em] ${last ? 'bg-ink-red text-white' : 'bg-white/10 text-white'}`}>
             <span className="roll block" style={{ transform: `translateY(-${Number(d) * 1.35}em)`, animationDelay: `${i * 90}ms` }}>{Array.from({ length: 10 }, (_, n) => <span key={n} className="block">{n}</span>)}</span>
           </span>
         )
@@ -30,7 +31,7 @@ function AuthCard({ title, description, wide, children }: { title: string; descr
   return (
     <div className="grid min-h-svh lg:grid-cols-[minmax(26rem,1fr)_1.3fr]">
       <main className="grid content-between gap-10 p-6 sm:p-10">
-        <Logo />
+        <div className="flex items-center justify-between"><Logo /><ThemeButton /></div>
         <div className={`grid w-full gap-6 justify-self-center ${wide ? 'max-w-lg' : 'max-w-sm'}`}>
           <div>
             <h1 className="text-3xl font-semibold tracking-[-0.02em]">{title}</h1>

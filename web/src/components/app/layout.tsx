@@ -9,6 +9,7 @@ import { useBuildings, useCities, useReset, useSubmit, useSwitch, useSwitchTarge
 import { subscriptionText, usePackage } from '@/pages/package'
 import { Status } from './common'
 import { Finder, type FinderItem } from './finder'
+import { ThemeButton } from './theme-button'
 
 type NavItem = { to: string; also?: string; label: string; icon: typeof Users; permission: string | string[] | null }
 const groups: { label: string | null; items: NavItem[] }[] = [
@@ -56,7 +57,7 @@ function Brand({ me }: { me: Me }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       {me.logoVersion
-        ? <img src={`/api/v1/auth/logo?r=${me.resellerId}&v=${me.logoVersion}`} alt="" className="h-10 max-w-24 shrink-0 object-contain" />
+        ? <img src={`/api/v1/auth/logo?r=${me.resellerId}&v=${me.logoVersion}`} alt="" className="h-10 max-w-24 shrink-0 object-contain dark:rounded-md dark:bg-white dark:p-1" />
         : <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">{me.resellerName.trim().charAt(0).toLocaleUpperCase('tr')}</span>}
       <span className="line-clamp-2 min-w-0 text-[1.0625rem] leading-tight font-semibold tracking-tight break-words text-foreground" title={me.resellerName}>{me.resellerName}</span>
     </span>
@@ -171,10 +172,10 @@ export function Layout({ me }: { me: Me }) {
           </button>
         </SidebarHeader>
         <SidebarContent className="gap-0"><Nav me={me} /></SidebarContent>
-        <SidebarFooter className="p-3">
+        <SidebarFooter className="flex-row items-center gap-1 p-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50">
+              <button className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-ring/50">
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block truncate text-sm font-semibold text-foreground">{me.fullName}</span>
                   <span className="block truncate text-xs text-muted-foreground">{me.kind === 'admin' ? 'Sistem yöneticisi' : me.email}</span>
@@ -187,6 +188,7 @@ export function Layout({ me }: { me: Me }) {
               <DropdownMenuItem onSelect={() => run(() => api('POST', 'auth/logout'), reset)}><LogOut />Çıkış yap</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ThemeButton />
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-w-0 md:my-2 md:mr-2 md:min-h-[calc(100svh-1rem)] md:rounded-2xl md:border">

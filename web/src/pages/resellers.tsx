@@ -218,7 +218,7 @@ function LogoSection({ path, hasLogo, readOnly }: { path: string; hasLogo: boole
   return (
     <Section title="Logo" description="Faturalarda ve bayinin menüsünde sol üstte görünür. PNG veya JPEG, en fazla 1 MB.">
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-        {hasLogo ? <img src={`/api/v1/${path}/logo?v=${version}`} alt="Bayi logosu" className="h-16 max-w-48 rounded-lg border object-contain p-1" /> : <span className="grid h-16 w-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">Logo yok</span>}
+        {hasLogo ? <img src={`/api/v1/${path}/logo?v=${version}`} alt="Bayi logosu" className="h-16 max-w-48 rounded-lg border object-contain p-1 dark:bg-white" /> : <span className="grid h-16 w-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">Logo yok</span>}
         {!readOnly && <>
           <input ref={input} type="file" accept="image/png,image/jpeg" className="hidden" aria-label="Logo dosyası" onChange={(e) => {
             const file = e.target.files?.[0]

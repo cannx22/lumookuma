@@ -17,7 +17,7 @@ function ReadingHealth({ t, links }: { t: Totals; links: boolean }) {
     { label: 'Sorunsuz okunan', value: Math.max(t.metersRead - t.warnings, 0), bar: 'bg-primary', to: null },
     { label: 'Uyarı veren', value: t.warnings, bar: 'bg-heat/70', to: '/sorunlu-sayaclar?durum=warning' },
     { label: 'Okunamayan sayaç', value: t.defective, bar: 'bg-bad', to: '/sorunlu-sayaclar?durum=defective' },
-    { label: 'Bu dönem okunmayan', value: t.unread, bar: 'bg-[oklch(0.82_0.02_260)]', to: '/sorunlu-sayaclar?durum=unread' },
+    { label: 'Bu dönem okunmayan', value: t.unread, bar: 'bg-unread', to: '/sorunlu-sayaclar?durum=unread' },
   ]
   return (
     <section aria-label="Okuma durumu" className="grid gap-5 rounded-xl border p-5 sm:p-6">
