@@ -74,6 +74,54 @@ public class AuthTests(Rig rig) : IClassFixture<Rig>
     }
 
     [Fact]
+    public async Task Yetkili_epostasi_degisince_giris_epostasi_da_degisir()
+    {
+        var (admin, r, other) = (await rig.AdminAsync(), await rig.ResellerAsync(), await rig.ResellerAsync());
+        string NewMail() => $"{Guid.NewGuid():N}@yeni.test";
+        async Task<string> ContactAsync() => (await admin.GetAsync($"resellers/{r.Id}"))["contactEmail"]!.GetValue<string>();
+        async Task SignsInAsync(string yes, string no)
+        {
+            await rig.Anonymous().LoginAsync(yes, Rig.Password);
+            await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", Login(no, Rig.Password));
+        }
+
+        // Sistem yöneticisi değiştirir
+        var body = Rig.ResellerBody();
+        var first = NewMail();
+        body["contactEmail"] = first;
+        await admin.PutAsync($"resellers/{r.Id}", body);
+        await SignsInAsync(first, r.Email);
+
+        // Önceden ayrı düşmüş adres, kayıt yeniden kaydedilince düzelir
+        await rig.DbAsync(s => s.UseAll(), db => db.Users.Where(x => x.Email == first).ExecuteUpdateAsync(s => s.SetProperty(x => x.Email, r.Email)));
+        await admin.PutAsync($"resellers/{r.Id}", body);
+        await SignsInAsync(first, r.Email);
+
+        // Başkasının adresi alınamaz, hiçbir şey değişmez
+        body["contactEmail"] = other.Email;
+        Assert.NotNull((await admin.FailsAsync(HttpStatusCode.BadRequest, "PUT", $"resellers/{r.Id}", body))["fields"]!["contactEmail"]);
+        Assert.Equal(first, await ContactAsync());
+
+        // Bayi yöneticisi kendi bilgilerinden değiştirir; yalnız düzenleme yetkisi olanlar değiştiremez
+        var second = NewMail();
+        body["contactEmail"] = second;
+        var staff = await r.Client.UserAsync(await r.Client.RoleAsync("Personel", "profile.view", "profile.update"));
+        Assert.NotNull((await staff.Client.FailsAsync(HttpStatusCode.BadRequest, "PUT", "profile", body))["fields"]!["contactEmail"]);
+        var editor = await admin.UserAsync(await admin.RoleAsync($"Düzenleyen {Guid.NewGuid():N}", "resellers.view", "resellers.update"));
+        Assert.NotNull((await editor.Client.FailsAsync(HttpStatusCode.BadRequest, "PUT", $"resellers/{r.Id}", body))["fields"]!["contactEmail"]);
+        await r.Client.PutAsync("profile", body);
+        await SignsInAsync(second, first);
+        await staff.Client.PutAsync("profile", body);
+
+        // Kullanıcılar sayfasından değişirse yetkili e-postası da izler
+        var me = (await r.Client.GetAsync($"users?search={second}"))["items"]![0]!;
+        var third = NewMail();
+        await r.Client.PutAsync($"users/{me["id"]}", new { fullName = "Test Kişi", email = third, roleId = me["roleId"]!.GetValue<Guid>(), isActive = true });
+        await SignsInAsync(third, second);
+        Assert.Equal(third, await ContactAsync());
+    }
+
+    [Fact]
     public async Task Bayi_sifresini_yalniz_yetkili_sistem_yoneticisi_sifirlar()
     {
         var (admin, a, b) = (await rig.AdminAsync(), await rig.ResellerAsync(), await rig.ResellerAsync());
@@ -236,6 +284,7 @@ public class ResellerTests(Rig rig) : IClassFixture<Rig>
     {
         var r = await rig.ResellerAsync("Pasif Bayi");
         var body = Rig.ResellerBody("Pasif Bayi");
+        body["contactEmail"] = r.Email;
         body["isActive"] = false;
         await (await rig.AdminAsync()).PutAsync($"resellers/{r.Id}", body);
         await r.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "users");

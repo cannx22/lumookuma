@@ -94,6 +94,19 @@ test('bayi, rol ve kullanıcı baştan sona yönetilir', async ({ page, browser,
   await bayi.getByRole('button', { name: 'Kaydet' }).click()
   await expect(bayi.getByRole('heading', { name: 'Merhaba, Işık Şen' })).toBeVisible()
 
+  // Yetkili e-postası değişince bayi yeni adresle girer
+  const newEmail = `yeni-${email}`
+  await page.getByRole('button', { name: `Örnek Bayi ${tag} için işlemler` }).filter({ visible: true }).click()
+  await page.getByRole('menuitem', { name: 'Düzenle' }).click()
+  await page.getByLabel('E-posta', { exact: true }).fill(newEmail)
+  await shot('05f-yetkili-eposta')
+  await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText(/kaydedildi/)).toBeVisible()
+  await bayi.context().clearCookies()
+  await bayi.goto('/')
+  await login(bayi, newEmail, `${password}-2`)
+  await expect(bayi.getByRole('heading', { name: 'Merhaba, Işık Şen' })).toBeVisible()
+
   await menu(bayi, 'Roller', isMobile)
   await bayi.getByRole('button', { name: 'Rol ekle' }).click()
   await bayi.getByLabel('Rol adı').fill('Personel')

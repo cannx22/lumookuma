@@ -124,7 +124,8 @@ function CityFilter({ value, onChange, cities }: { value: string; onChange: (v: 
 export function ResellerFormPage({ own = false }: { own?: boolean }) {
   const { id } = useParams()
   const path = own ? 'profile' : `resellers/${id}`
-  const { data, error } = useQuery({ queryKey: ['reseller', path], queryFn: () => api<Reseller>('GET', path), enabled: own || !!id, refetchOnWindowFocus: false })
+  // gcTime 0: form eski bilgiyle açılmaz; açılsaydı kaydederken giriş e-postasını eskisine çevirebilirdi.
+  const { data, error } = useQuery({ gcTime: 0, queryKey: ['reseller', path], queryFn: () => api<Reseller>('GET', path), enabled: own || !!id, refetchOnWindowFocus: false })
   if (error) return <p>{error.message}</p>
   if ((own || id) && !data) return <div className="grid gap-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-48 rounded-2xl" />)}</div>
   return <ResellerForm key={data?.id ?? 'new'} initial={data ?? null} own={own} path={path} />
@@ -137,7 +138,7 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
   const can = useCan()
   const { data: cities } = useCities()
   const { data: parents } = useQuery({ queryKey: ['resellers', 'all'], queryFn: () => api<Paged<ResellerListItem>>('GET', 'resellers?pageSize=200'), enabled: !own })
-  const { busy, errors, run } = useSubmit(['resellers', 'reseller', 'me', 'report', 'overview', 'switch-targets'])
+  const { busy, errors, run } = useSubmit(['resellers', 'reseller', 'users', 'me', 'report', 'overview', 'switch-targets'])
   const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null)
   const [f, set] = useState({
     name: s(r?.name), type: r?.type ?? 'main', accountType: r?.accountType ?? 'limitedCompany', parentId: s(r?.parentId), isActive: r?.isActive ?? true,
@@ -182,7 +183,7 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
         <Section title="Yetkili kişi" description={r ? undefined : 'Bu e-posta ile bayinin ilk yönetici hesabı açılır.'}>
           {text('contactName', 'Ad soyad')}
           {text('contactPhone', 'Telefon', undefined, { type: 'tel' })}
-          {text('contactEmail', 'E-posta', undefined, { type: 'email', className: 'sm:col-span-2' })}
+          {text('contactEmail', 'E-posta', undefined, { type: 'email', className: 'sm:col-span-2', hint: r ? 'Bayi yöneticisi bu adresle giriş yapar. Değiştirirseniz giriş e-postası da değişir.' : undefined })}
         </Section>
         <Section title="Adres ve belgeler">
           <SelectField label="İl" value={f.cityId} onChange={(cityId) => patch({ cityId, districtId: '' })} options={(cities ?? []).map((c) => ({ value: String(c.id), label: c.name }))} error={errors.cityId} disabled={readOnly} />
