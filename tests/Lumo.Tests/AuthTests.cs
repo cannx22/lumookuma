@@ -122,6 +122,42 @@ public class AuthTests(Rig rig) : IClassFixture<Rig>
     }
 
     [Fact]
+    public async Task Yetkili_adi_ve_telefonu_kullanici_hesabiyla_birlikte_degisir()
+    {
+        var (admin, r) = (await rig.AdminAsync(), await rig.ResellerAsync());
+        async Task<(string?, string?)> UserAsync()
+        {
+            var u = (await r.Client.GetAsync($"users?search={r.Email}"))["items"]![0]!;
+            return (u["fullName"]!.GetValue<string>(), u["phone"]?.GetValue<string>());
+        }
+        async Task<(string?, string?)> ContactAsync()
+        {
+            var x = await admin.GetAsync($"resellers/{r.Id}");
+            return (x["contactName"]!.GetValue<string>(), x["contactPhone"]!.GetValue<string>());
+        }
+        var body = Rig.ResellerBody();
+        (body["contactEmail"], body["contactName"], body["contactPhone"]) = (r.Email, "Ayşe Yılmaz", "05321112233");
+        var staff = await r.Client.UserAsync(await r.Client.RoleAsync("Personel", "users.view"));
+
+        await admin.PutAsync($"resellers/{r.Id}", body);
+        Assert.Equal(("Ayşe Yılmaz", "05321112233"), await UserAsync());
+        Assert.Equal("Ayşe Yılmaz", (await r.Client.GetAsync("auth/me"))["fullName"]!.GetValue<string>());
+        Assert.Equal("Test Kullanıcı", (await staff.Client.GetAsync("auth/me"))["fullName"]!.GetValue<string>());
+
+        (body["contactName"], body["contactPhone"]) = ("Ayşe Demir", "05324445566");
+        await r.Client.PutAsync("profile", body);
+        Assert.Equal(("Ayşe Demir", "05324445566"), await UserAsync());
+
+        // Kullanıcılar sayfasından değişince bayi bilgisi izler; telefon silinirse bayideki kalır
+        var me = (await r.Client.GetAsync($"users?search={r.Email}"))["items"]![0]!;
+        Task SaveAsync(string name, string? phone) => r.Client.PutAsync($"users/{me["id"]}", new { fullName = name, email = r.Email, phone, roleId = me["roleId"]!.GetValue<Guid>(), isActive = true });
+        await SaveAsync("Ayşe Kaya", "05327778899");
+        Assert.Equal(("Ayşe Kaya", "05327778899"), await ContactAsync());
+        await SaveAsync("Ayşe Kaya", null);
+        Assert.Equal(("Ayşe Kaya", "05327778899"), await ContactAsync());
+    }
+
+    [Fact]
     public async Task Bayi_sifresini_yalniz_yetkili_sistem_yoneticisi_sifirlar()
     {
         var (admin, a, b) = (await rig.AdminAsync(), await rig.ResellerAsync(), await rig.ResellerAsync());

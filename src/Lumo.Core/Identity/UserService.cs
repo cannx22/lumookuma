@@ -46,12 +46,10 @@ public sealed class UserService(AppDb db, CurrentUser current, AuthService auth)
         if (id == current.UserId && (input.RoleId != user.RoleId || !input.IsActive))
             throw AppException.Rule("self_change", "Kendi rolünüzü değiştiremez veya hesabınızı kapatamazsınız.");
         if (input.RoleId != user.RoleId) user.RoleId = (await FindRoleAsync(input.RoleId, ct)).Id;
-        if (mail != user.Email)
-        {
-            // Yöneticinin giriş e-postası bayinin yetkili e-postasıdır (ResellerService.SyncLoginEmailAsync); ikisi birlikte değişir.
-            if (user.Role.IsSystem && await db.Resellers.FirstOrDefaultAsync(x => x.Id == user.ResellerId && x.ContactEmail == user.Email, ct) is { } reseller) reseller.ContactEmail = mail;
-            db.PasswordResetTokens.RemoveRange(await db.PasswordResetTokens.Where(x => x.UserId == id).ToListAsync(ct));
-        }
+        // Bayinin yetkili kişisi bu kullanıcıysa oradaki bilgiler de değişir (ResellerService.SyncManagerAsync). Bayide telefon zorunludur; boş veya eksikse eskisi kalır.
+        if (user.Role.IsSystem && await db.Resellers.FirstOrDefaultAsync(x => x.Id == user.ResellerId && x.ContactEmail == user.Email, ct) is { } reseller)
+            (reseller.ContactName, reseller.ContactEmail, reseller.ContactPhone) = (name, mail, phone is { Length: >= 7 } ? phone : reseller.ContactPhone);
+        if (mail != user.Email) db.PasswordResetTokens.RemoveRange(await db.PasswordResetTokens.Where(x => x.UserId == id).ToListAsync(ct));
         (user.FullName, user.Email, user.Phone, user.IsActive) = (name, mail, phone, input.IsActive);
         db.Audit("user.update", id, mail);
         await db.SaveChangesAsync(ct);

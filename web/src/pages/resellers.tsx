@@ -180,10 +180,10 @@ function ResellerForm({ initial: r, own, path }: { initial: Reseller | null; own
             {r && <Label className="justify-between rounded-lg border p-3 sm:col-span-2">Bayi aktif<Switch checked={f.isActive} onCheckedChange={(isActive) => patch({ isActive })} /></Label>}
           </Section>
         )}
-        <Section title="Yetkili kişi" description={r ? undefined : 'Bu e-posta ile bayinin ilk yönetici hesabı açılır.'}>
+        <Section title="Yetkili kişi" description={r ? 'Bayi yöneticisinin kullanıcı hesabıdır. Ad, telefon ve e-posta orada da değişir.' : 'Bu e-posta ile bayinin ilk yönetici hesabı açılır.'}>
           {text('contactName', 'Ad soyad')}
           {text('contactPhone', 'Telefon', undefined, { type: 'tel' })}
-          {text('contactEmail', 'E-posta', undefined, { type: 'email', className: 'sm:col-span-2', hint: r ? 'Bayi yöneticisi bu adresle giriş yapar. Değiştirirseniz giriş e-postası da değişir.' : undefined })}
+          {text('contactEmail', 'E-posta', undefined, { type: 'email', className: 'sm:col-span-2', hint: r ? 'Giriş yaparken bu adres kullanılır.' : undefined })}
         </Section>
         <Section title="Adres ve belgeler">
           <SelectField label="İl" value={f.cityId} onChange={(cityId) => patch({ cityId, districtId: '' })} options={(cities ?? []).map((c) => ({ value: String(c.id), label: c.name }))} error={errors.cityId} disabled={readOnly} />

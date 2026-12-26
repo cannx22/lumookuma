@@ -60,7 +60,7 @@ Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp f
 - Eski sistemdeki "protokol 1" (M-Bus) sayaçlar hiçbir zaman modemden okunmuyordu; yeni sistemde "Elle" okunan sayaçtır. Yalnızca "protokol 2" modemle okunur.
 - Eski veri taşınmaz. İl/ilçe gömülüdür. Aylık bölge oranları (RegionRates) eski depoda boştu; yerine alt ısıl değer ve fiyatlar binada ve dönem ekranında elle girilir, son kullanılan değer önerilir.
 - **Bayi şifresi sıfırlama** (`ResellerService.ResetPasswordAsync`, ayrı yetki `resellers.reset-password`): bayinin "Yönetici" rolündeki kullanıcısına geçici şifre verir, oturumlarını kapatır; şifre yalnız o yanıtta görünür, kayda yazılmaz.
-- **Bayinin yetkili e-postası, yöneticisinin giriş e-postasıdır;** nereden değişirse değişsin ikisi birlikte değişir (`SyncLoginEmailAsync`, `UserService.UpdateAsync`). Yalnız "Yönetici" rolü veya `resellers.reset-password` yetkisi değiştirebilir.
+- **Bayinin yetkili kişisi, yöneticisinin kullanıcı hesabıdır:** ad, telefon ve e-posta (giriş adresi) nereden değişirse değişsin birlikte değişir (`SyncManagerAsync`, `UserService.UpdateAsync`). E-postayı yalnız "Yönetici" rolü veya `resellers.reset-password` yetkisi değiştirebilir.
 - Üst bayi alt bayinin verisini göremez; bayi ekleme, başvuru onaylama ve hesaba geçme yalnızca sistem yöneticisindedir.
 - Modemi bayi kendi kaydeder, yönetici hepsini görür ve silebilir. IMEI sistem genelinde benzersiz, 15 hane + Luhn kontrollü.
 - "Sayaç no düzeltme" ile "sayaç değişimi" ayrı işlemlerdir; değişimde eski ve yeni sayacın tüketimi toplanır.

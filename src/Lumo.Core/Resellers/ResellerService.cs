@@ -119,23 +119,25 @@ public sealed class ResellerService(AppDb db, AccessScope scope, CurrentUser cur
     {
         var reseller = await FindAsync(id, ct);
         await ApplyAsync(reseller, input, ct);
-        var login = await SyncLoginEmailAsync(reseller, current.Has(Permissions.ResellersResetPassword), ct);
+        var login = await SyncManagerAsync(reseller, current.Has(Permissions.ResellersResetPassword), ct);
         db.Audit("reseller.update", id, login is null ? reseller.Name : $"{reseller.Name}, giriş e-postası: {login}", id);
         await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
-    /// Yetkili kişinin e-postası, bayi yöneticisinin giriş e-postasıdır; ikisi birlikte değişir. Değiştiyse yeni adresi döner.
+    /// Yetkili kişi, bayi yöneticisinin kullanıcı hesabıdır: ad, telefon ve giriş e-postası birlikte değişir. Giriş e-postası değiştiyse yeni adresi döner.
     /// Giriş adresini değiştirmek hesabı ele geçirmeye yarayabileceğinden ("şifremi unuttum") düzenleme yetkisi tek başına yetmez.
     /// </summary>
-    private async Task<string?> SyncLoginEmailAsync(Reseller reseller, bool allowed, CancellationToken ct)
+    private async Task<string?> SyncManagerAsync(Reseller reseller, bool allowed, CancellationToken ct)
     {
         var (mail, old) = (reseller.ContactEmail, db.Entry(reseller).Property(x => x.ContactEmail).OriginalValue);
         var v = new Validator();
         v.Check(allowed || mail == old, "contactEmail", "Bu adres aynı zamanda giriş e-postasıdır, değiştirmek için yetkiniz yok.");
         v.ThrowIfInvalid();
         var user = await Managers(reseller.Id).OrderByDescending(x => x.Email == mail).ThenByDescending(x => x.Email == old).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(ct);
-        if (!allowed || user is null || user.Email == mail) return null;
+        if (user is null) return null;
+        (user.FullName, user.Phone) = (reseller.ContactName, reseller.ContactPhone);
+        if (!allowed || user.Email == mail) return null;
         // E-posta tüm sistemde tekil olduğundan bu kontrol bilerek kapsam dışına bakar; sahibini açıklamaz.
         v.Check(!await db.Users.IgnoreQueryFilters().AnyAsync(x => x.Email == mail && x.DeletedAt == null, ct), "contactEmail", "Bu e-posta adresi kullanılamaz.");
         v.ThrowIfInvalid();
@@ -153,7 +155,7 @@ public sealed class ResellerService(AppDb db, AccessScope scope, CurrentUser cur
         var v = new Validator();
         ApplyProfile(reseller, input, v);
         v.ThrowIfInvalid();
-        var login = await SyncLoginEmailAsync(reseller, current.IsFullAccess, ct);
+        var login = await SyncManagerAsync(reseller, current.IsFullAccess, ct);
         db.Audit("profile.update", reseller.Id, login is null ? null : $"Giriş e-postası: {login}");
         await db.SaveChangesAsync(ct);
     }
