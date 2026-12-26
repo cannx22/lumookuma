@@ -80,6 +80,24 @@ public sealed class ResellerService(AppDb db, AccessScope scope, CurrentUser cur
         auth.SendApproved(reseller);
     }
 
+    /// <summary>
+    /// Bayinin yetkilisine geçici şifre verir; açık oturumları kapanır, ilk girişte kendi şifresini belirler.
+    /// Yetkili: "Yönetici" rolündeki kullanıcı; birden çoksa iletişim e-postasıyla eşleşen, yoksa ilk açılan.
+    /// </summary>
+    public async Task<CreatedReseller> ResetPasswordAsync(Guid id, CancellationToken ct)
+    {
+        var reseller = await FindAsync(id, ct);
+        if (reseller.ApprovedAt is null) throw AppException.Conflict("pending_approval", "Bu başvuru henüz onaylanmadı. Önce başvuruyu onaylayın.");
+        var user = await db.Users.Where(x => x.ResellerId == id && x.Role.IsSystem && x.IsActive)
+            .OrderByDescending(x => x.Email == reseller.ContactEmail).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(ct)
+            ?? throw AppException.Conflict("no_manager", "Bu bayinin açık bir yönetici kullanıcısı yok. Bayi hesabına geçip Kullanıcılar sayfasından bir yönetici açın.");
+        var password = Passwords.Generate();
+        db.Audit("reseller.reset-password", id, $"{reseller.Name}, {user.Email}", id);
+        await db.SaveChangesAsync(ct);
+        await auth.SetPasswordAsync(user.Id, password, mustChange: true, keepSession: null, ct);
+        return new(id, user.Email, password);
+    }
+
     private async Task<(Reseller, User)> AddAsync(SaveReseller input, string? password, bool mustChange, CancellationToken ct, Validator? checks = null)
     {
         var reseller = new Reseller { Name = "", Address = "", ContactName = "", ContactEmail = "", ContactPhone = "" };

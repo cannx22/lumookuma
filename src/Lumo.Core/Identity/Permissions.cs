@@ -6,7 +6,7 @@ public sealed record PermissionInfo(string Name, string Group, string Label, boo
 public static class Permissions
 {
     public const string ResellersView = "resellers.view", ResellersCreate = "resellers.create", ResellersUpdate = "resellers.update",
-        ResellersDelete = "resellers.delete", ResellersSwitch = "resellers.switch";
+        ResellersDelete = "resellers.delete", ResellersResetPassword = "resellers.reset-password", ResellersSwitch = "resellers.switch";
     public const string ProfileView = "profile.view", ProfileUpdate = "profile.update";
     public const string UsersView = "users.view", UsersCreate = "users.create", UsersUpdate = "users.update",
         UsersDelete = "users.delete", UsersSetPassword = "users.set-password";
@@ -25,6 +25,7 @@ public static class Permissions
         new(ResellersCreate, "Bayiler", "Bayi ekleme", true),
         new(ResellersUpdate, "Bayiler", "Bayi düzenleme", true),
         new(ResellersDelete, "Bayiler", "Bayi silme", true),
+        new(ResellersResetPassword, "Bayiler", "Bayi şifresini sıfırlama", true),
         new(ResellersSwitch, "Bayiler", "Bayi hesabına geçme", true),
         new(BuildingsView, "Binalar", "Bina, daire ve sayaçları görme"),
         new(BuildingsCreate, "Binalar", "Bina ve site ekleme"),

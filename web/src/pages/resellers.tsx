@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Check, LogIn, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, KeyRound, LogIn, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ActiveBadge, ConfirmDialog, CredentialsDialog, DataList, FormBar, PageHeader, SearchBox, Section } from '@/components/app/common'
@@ -25,6 +25,8 @@ export function ResellersPage() {
   const [page, setPage] = useState(1)
   const term = useDebounced(search)
   const [deleting, setDeleting] = useState<ResellerListItem | null>(null)
+  const [resetting, setResetting] = useState<ResellerListItem | null>(null)
+  const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null)
   const [packaging, setPackaging] = useState<ResellerListItem | null>(null)
   const { busy, run } = useSubmit(['resellers', 'report', 'overview', 'switch-targets'])
   const { data, error } = useQuery({
@@ -53,16 +55,21 @@ export function ResellersPage() {
         actions={(r) => (
           <div className="flex items-center justify-end gap-1">
             {can('resellers.switch') && <Button size="sm" variant="outline" disabled={account.busy} aria-label={`${r.name} hesabına geç`} onClick={() => account.to(r.id)}><LogIn /><span className="max-sm:hidden">Bayi hesabına geç</span><span className="sm:hidden">Hesaba geç</span></Button>}
-            {(can('resellers.update') || can('resellers.delete')) && (
+            {(can('resellers.update') || can('resellers.reset-password') || can('resellers.delete')) && (
               <Menu label={`${r.name} için işlemler`}>
                 {can('resellers.update') && <DropdownMenuItem onSelect={() => navigate(`/bayiler/${r.id}`)}><Pencil />Düzenle</DropdownMenuItem>}
                 {can('resellers.update') && <DropdownMenuItem onSelect={() => setPackaging(r)}><Package />Paket ve abonelik</DropdownMenuItem>}
+                {can('resellers.reset-password') && <DropdownMenuItem onSelect={() => setResetting(r)}><KeyRound />Şifreyi sıfırla</DropdownMenuItem>}
                 {can('resellers.delete') && <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(r)}><Trash2 />Sil</DropdownMenuItem>}
               </Menu>
             )}
           </div>
         )} />
       {packaging && <PackageDialog reseller={packaging} onClose={() => setPackaging(null)} />}
+      <ConfirmDialog open={!!resetting} onClose={() => setResetting(null)} busy={busy} title="Şifre sıfırlansın mı?" confirm="Şifreyi sıfırla"
+        description={<><strong>{resetting?.name}</strong> yöneticisinin eski şifresi geçersiz olur ve açık oturumları kapanır. Bayiye iletmeniz için geçici bir şifre gösterilir.</>}
+        onConfirm={() => run(() => api<{ adminEmail: string; temporaryPassword: string }>('POST', `resellers/${resetting!.id}/reset-password`), (r) => { setResetting(null); setCredentials({ email: r.adminEmail, password: r.temporaryPassword }) })} />
+      <CredentialsDialog value={credentials} onClose={() => setCredentials(null)} />
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} busy={busy} title="Bayi silinsin mi?" confirm="Bayiyi sil"
         description={<><strong>{deleting?.name}</strong> hesabının kullanıcıları bir daha giriş yapamaz{deleting && deleting.modems > 0 && `, ${deleting.modems} modemi silinir`}.</>}
         onConfirm={() => run(() => api('DELETE', `resellers/${deleting!.id}`), () => setDeleting(null), 'Bayi silindi.')} />

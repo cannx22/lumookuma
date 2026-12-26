@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -42,6 +43,47 @@ public class AuthTests(Rig rig) : IClassFixture<Rig>
         await c.FailsAsync(HttpStatusCode.BadRequest, "POST", "auth/change-password", new { currentPassword = "Yanlis-Sifre1", newPassword = Rig.Password });
         await c.ChangePasswordAsync(created["temporaryPassword"]!.GetValue<string>(), Rig.Password);
         await c.GetAsync("users");
+    }
+
+    [Fact]
+    public async Task Yonetici_bayi_sifresini_sifirlar_bayi_kendi_sifresini_belirler()
+    {
+        var (admin, r, other) = (await rig.AdminAsync(), await rig.ResellerAsync(), await rig.ResellerAsync());
+        var staff = await r.Client.UserAsync(await r.Client.RoleAsync("Personel", "users.view"));
+        for (var i = 0; i < 5; i++) await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", Login(r.Email, "Yanlis-Sifre1"));
+
+        var reset = await admin.PostAsync($"resellers/{r.Id}/reset-password");
+        var temp = reset["temporaryPassword"]!.GetValue<string>();
+        Assert.Equal(r.Email, reset["adminEmail"]!.GetValue<string>());
+        await r.Client.FailsAsync(HttpStatusCode.Unauthorized, "GET", "auth/me");
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", Login(r.Email, Rig.Password));
+
+        // Kilitli hesap da açılır; geçici şifreyle yalnız şifre değiştirilebilir.
+        var c = await rig.Anonymous().LoginAsync(r.Email, temp);
+        Assert.Equal("password_change_required", (await c.FailsAsync(HttpStatusCode.Forbidden, "GET", "users"))["code"]!.GetValue<string>());
+        await c.ChangePasswordAsync(temp, "Kendi-Sifrem7");
+        await c.GetAsync("users");
+        await rig.Anonymous().LoginAsync(r.Email, "Kendi-Sifrem7");
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", "auth/login", Login(r.Email, temp));
+
+        // Personel ve diğer bayi etkilenmez, şifre kayda yazılmaz.
+        await staff.Client.GetAsync("users");
+        await other.Client.GetAsync("auth/me");
+        var log = await rig.DbAsync(s => s.UseAll(), db => db.AuditLogs.SingleAsync(x => x.Action == "reseller.reset-password" && x.TargetId == r.Id));
+        Assert.DoesNotContain(temp, System.Text.Json.JsonSerializer.Serialize(log));
+    }
+
+    [Fact]
+    public async Task Bayi_sifresini_yalniz_yetkili_sistem_yoneticisi_sifirlar()
+    {
+        var (admin, a, b) = (await rig.AdminAsync(), await rig.ResellerAsync(), await rig.ResellerAsync());
+        var path = $"resellers/{b.Id}/reset-password";
+        await rig.Anonymous().FailsAsync(HttpStatusCode.Unauthorized, "POST", path);
+        await a.Client.FailsAsync(HttpStatusCode.Forbidden, "POST", path);
+        var editor = await admin.UserAsync(await admin.RoleAsync($"Düzenleyen {Guid.NewGuid():N}", "resellers.view", "resellers.update"));
+        await editor.Client.FailsAsync(HttpStatusCode.Forbidden, "POST", path);
+        await admin.FailsAsync(HttpStatusCode.NotFound, "POST", $"resellers/{Guid.NewGuid()}/reset-password");
+        await b.Client.GetAsync("auth/me");
     }
 
     [Fact]
