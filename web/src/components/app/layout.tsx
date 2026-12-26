@@ -42,11 +42,13 @@ const groups: { label: string | null; items: NavItem[] }[] = [
 ]
 const allowed = (me: Me, x: NavItem) => !x.permission || [x.permission].flat().some((p) => me.permissions.includes(p))
 
+const productName = 'FNF Sayaç Okuma Sistemi'
+
 export function Logo() {
   return (
-    <span className="flex items-center gap-2.5">
-      <img src="/favicon.svg" alt="" className="size-7" />
-      <span className="text-[1.0625rem] font-semibold tracking-tight text-foreground">Lumo Okuma</span>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <img src="/favicon.svg" alt="" className="size-8 shrink-0" />
+      <span className="min-w-0 text-[1.0625rem] leading-tight font-semibold tracking-tight text-balance text-foreground">{productName}</span>
     </span>
   )
 }
@@ -138,7 +140,7 @@ export function Layout({ me }: { me: Me }) {
   const reset = useReset()
   const account = useSwitch()
   const [open, setOpen] = useState<'search' | 'account' | null>(null)
-  useEffect(() => { document.title = me.resellerName ?? 'Lumo Okuma' }, [me.resellerName])
+  useEffect(() => { document.title = me.resellerName ?? productName }, [me.resellerName])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {

@@ -1,4 +1,4 @@
-# Lumo Okuma
+# FNF Sayaç Okuma Sistemi
 
 Modemlerden M-Bus sayaç okuyan, ısınma/su giderini dairelere paylaştırıp faturalandıran çok bayili sistem. Eski FNFMeterStats projesinin aynı iş mantığıyla, hataları giderilmiş yeniden yazımı.
 

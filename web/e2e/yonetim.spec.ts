@@ -10,11 +10,14 @@ test('bayi, rol ve kullanıcı baştan sona yönetilir', async ({ page, browser,
 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Giriş yap' })).toBeVisible()
+  await expect(page.getByText('FNF Sayaç Okuma Sistemi')).toBeVisible()
   await shot('01-giris')
   await login(page, adminEmail, 'Yanlis-Sifre1')
   await expect(page.getByText('E-posta veya şifre hatalı.')).toBeVisible()
   await login(page, adminEmail, password)
   await expect(page.getByRole('heading', { name: /Merhaba/ })).toBeVisible()
+  await expect(page).toHaveTitle('FNF Sayaç Okuma Sistemi')
+  await expect(page.getByText('FNF Sayaç Okuma Sistemi').filter({ visible: true })).toBeVisible()
   await shot('02-ana-sayfa')
 
   // Bayi ekleme: önce hatalı, sonra doğru

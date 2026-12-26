@@ -46,7 +46,7 @@ test('firma hesabını kendi açar, onaylanınca kendi adı ve logosuyla girer',
   await login(page, email, password)
   await expect(page.getByRole('heading', { name: 'Merhaba, Ayşe Güneş' })).toBeVisible()
   await expect(page).toHaveTitle(name)
-  await expect(page.getByText('Lumo Okuma')).toHaveCount(0)
+  await expect(page.getByText('FNF Sayaç Okuma Sistemi')).toHaveCount(0)
   const logo = await page.getByRole('heading', { level: 1 }).screenshot()
   await menu(page, 'Bayi bilgileri', isMobile)
   await page.getByLabel('Logo dosyası').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo })
